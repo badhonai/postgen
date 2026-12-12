@@ -247,6 +247,41 @@ export function useSetPostStatus() {
   })
 }
 
+/** Count this user's published posts across every project (RLS scopes the query). */
+export function usePublishedPostCount() {
+  return useQuery({
+    queryKey: ['posts', 'published-count'],
+    enabled: !!supabase,
+    queryFn: async (): Promise<number> => {
+      const { count, error } = await supabase!
+        .from('posts')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'published')
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+}
+
+/** Permanently delete only published posts, across all projects for this user. */
+export function useDeleteAllPublishedPosts() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (): Promise<number> => {
+      const { count, error } = await supabase!
+        .from('posts')
+        .delete({ count: 'exact' })
+        .eq('status', 'published')
+      if (error) throw error
+      return count ?? 0
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['posts'] })
+      void qc.invalidateQueries({ queryKey: ['post-summaries'] })
+    },
+  })
+}
+
 /** Delete several posts at once — post_tweets/post_media/post_tags cascade. */
 export function useBulkDeletePosts() {
   const qc = useQueryClient()

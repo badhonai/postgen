@@ -10,6 +10,7 @@ import {
 import { Button, ErrorBox, Input, Spinner } from '../components/ui'
 import { addAccount, forgetAccount, loadAccounts, switchAccount, type StoredAccount } from '../lib/accounts'
 import { useProjects, useReorderProjects } from '../features/projects/api'
+import { useDeleteAllPublishedPosts, usePublishedPostCount } from '../features/posts/api'
 import { useGlobalInstructions, useSetGlobalInstructions } from '../features/profile/api'
 import { buildAgentSetupText, buildMcpConfig } from '../features/agents/agentSetup'
 import { ACCENTS, applyAccent, applyTheme, getAccent, getTheme, type AccentId, type ThemeMode } from '../lib/theme'
@@ -251,6 +252,9 @@ export default function SettingsPage() {
 
   const projectsQ = useProjects()
   const reorderProjects = useReorderProjects()
+  const publishedPostCount = usePublishedPostCount()
+  const deletePublishedPosts = useDeleteAllPublishedPosts()
+  const [deletedPublishedCount, setDeletedPublishedCount] = useState<number | null>(null)
   const projectList2 = projectsQ.data ?? []
   const globalQ = useGlobalInstructions()
   const setGlobal = useSetGlobalInstructions()
@@ -547,6 +551,72 @@ export default function SettingsPage() {
             ) : reorderProjects.isSuccess ? (
               <p className="px-4 pb-3 text-[11px] font-bold text-ink-soft">Order saved ✓</p>
             ) : null}
+          </div>
+        </section>
+
+        {/* ── Delete published posts ── */}
+        <section className="mt-7">
+          <div className="pg-glass overflow-hidden rounded-[22px] border border-rose-300/60">
+            <GroupTitle>Danger zone</GroupTitle>
+            <div className="space-y-3 px-4 pb-4 pt-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-ink">Delete all published posts</h3>
+                <p className="mt-1 text-xs leading-relaxed font-semibold text-ink-soft">
+                  Removes every post marked <strong className="text-ink">Published</strong> across all your
+                  projects. Ideas, drafts, approved, scheduled, and archived posts are left untouched.
+                  This cannot be undone. Media files stay in your asset library.
+                </p>
+              </div>
+
+              {publishedPostCount.isPending ? (
+                <p className="text-xs font-bold text-ink-soft">Checking published posts…</p>
+              ) : publishedPostCount.error ? (
+                <ErrorBox message="Could not check the published-post count. Try again before deleting." />
+              ) : (
+                <p className="text-xs font-extrabold text-ink">
+                  {publishedPostCount.data ?? 0} published {(publishedPostCount.data ?? 0) === 1 ? 'post' : 'posts'} across all projects
+                </p>
+              )}
+
+              <Button
+                variant="danger"
+                className="w-full"
+                disabled={
+                  publishedPostCount.isPending ||
+                  !!publishedPostCount.error ||
+                  (publishedPostCount.data ?? 0) === 0 ||
+                  deletePublishedPosts.isPending
+                }
+                onClick={() => {
+                  const count = publishedPostCount.data ?? 0
+                  if (count === 0) return
+                  const confirmed = window.confirm(
+                    `Permanently delete all ${count} published ${count === 1 ? 'post' : 'posts'} across every project? ` +
+                      'Only posts marked Published will be deleted. Other statuses and media in your asset library will remain. This cannot be undone.',
+                  )
+                  if (!confirmed) return
+                  setDeletedPublishedCount(null)
+                  deletePublishedPosts.mutate(undefined, {
+                    onSuccess: (deletedCount) => setDeletedPublishedCount(deletedCount),
+                  })
+                }}
+              >
+                {deletePublishedPosts.isPending
+                  ? 'Deleting published posts…'
+                  : (publishedPostCount.data ?? 0) === 0
+                    ? 'No published posts to delete'
+                    : 'Delete all published posts'}
+              </Button>
+
+              {deletePublishedPosts.error ? (
+                <ErrorBox message="The delete request failed. Refresh the count before retrying to confirm what remains." />
+              ) : null}
+              {deletedPublishedCount !== null ? (
+                <p role="status" className="text-xs font-bold text-ink">
+                  Deleted {deletedPublishedCount} published {deletedPublishedCount === 1 ? 'post' : 'posts'} across all projects.
+                </p>
+              ) : null}
+            </div>
           </div>
         </section>
 
