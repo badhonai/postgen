@@ -10,7 +10,8 @@ const spec = {
       'create/update DRAFTS only — a human approves/publishes in the web app. ' +
       'All writes run the no-repeat guard (409 on duplicates unless "allow_similar": true). ' +
       'For every caption/post, use several short blocks, simple English, minimal punctuation, ' +
-      'and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I.',
+      'and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I. ' +
+      'For images, include the actual transparent project logo in the finished composition; never redraw it or leave logo placement for the user.',
   },
   servers: [{ url: '/api/v1' }],
   security: [{ bearerAuth: [] }],

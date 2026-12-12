@@ -20,7 +20,7 @@ const TOOLS = [
   },
   {
     name: 'get_project',
-    description: 'Get ONE project in full: description, brand voice & blacklist, pillars, samples, custom instructions PLUS global_instructions (account-wide rules that apply to every project — always follow both), official links, knowledge, char_limit (25000) and brand_logo (use brand_logo.transparent_name for generated images unless custom_instructions say otherwise). For every caption/post, use several short blocks, simple English, minimal punctuation, and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I.'
+    description: 'Get ONE project in full: description, brand voice & blacklist, pillars, samples, custom instructions PLUS global_instructions (account-wide rules that apply to every project — always follow both), official links, knowledge, char_limit (25000) and brand_logo (use brand_logo.transparent_name for generated images unless custom_instructions say otherwise). For every caption/post, use several short blocks, simple English, minimal punctuation, and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I. For images, create a finished composition with the real transparent logo included; never redraw it, and do not leave logo placement for the user to edit later.',
     inputSchema: {
       type: 'object',
       properties: { project_id: { type: 'string', description: 'Project UUID' } },
@@ -530,8 +530,10 @@ export async function onRequestPost(context: {
               'for the ONE chosen project → list_posts to see what exists → find_similar before ' +
               'writing → create_draft (respect char_limit: 25000). Caption style is mandatory for ' +
               'every post: use several short blocks, simple English, minimal punctuation, and ' +
-              'capitalize only the first word plus proper names, brands, acronyms and I. For images ' +
-              'use list_image_prompts with project_id and brand_logo.transparent_name from get_project.',
+              'capitalize only the first word plus proper names, brands, acronyms and I. For images, ' +
+              'include the actual transparent project logo in the finished image, never redraw it, and ' +
+              'do not leave logo placement for the user to edit later. Use list_image_prompts with ' +
+              'project_id and brand_logo.transparent_name from get_project.',
           }),
         )
       }
