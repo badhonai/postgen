@@ -33,6 +33,7 @@ import {
 } from '../features/posts/api'
 import SwipeRow, { type SwipeAction } from '../features/posts/SwipeRow'
 import ShareDialog from '../features/shares/ShareDialog'
+import { JOB_TYPE_LABEL, useAgentJobs, useCancelAgentJob, useCreateAgentJob, type AgentJobType } from '../features/jobs/api'
 import { Button, ErrorBox, Input, Select, Skeleton, Spinner } from '../components/ui'
 import { cn } from '../lib/cn'
 
@@ -106,6 +107,10 @@ export default function ProjectDetailPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const bulkStatus = useBulkSetStatus()
   const bulkDelete = useBulkDeletePosts()
+  const agentJobs = useAgentJobs(id)
+  const createJob = useCreateAgentJob()
+  const cancelJob = useCancelAgentJob()
+  const [jobNotice, setJobNotice] = useState<string | null>(null)
 
   const filters: PostFilters = {
     projectId: id,
@@ -185,6 +190,39 @@ export default function ProjectDetailPage() {
     if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return
     try {
       await bulkDelete.mutateAsync([post.id])
+    } catch {
+      /* surfaced via bulkError */
+    }
+  }
+
+  /** Queue a bulk job for a connected agent. PostGen stores it, the agent does the work. */
+  const runAgentJob = async (type: AgentJobType) => {
+    if (selectedPosts.length === 0) return
+    setJobNotice(null)
+    try {
+      await createJob.mutateAsync({
+        type,
+        projectId: id,
+        postIds: selectedPosts.map((post) => post.id),
+        payload: { titles: selectedPosts.map((post) => post.title || 'Untitled post') },
+      })
+      setJobNotice(
+        `${JOB_TYPE_LABEL[type]} queued for ${selectedPosts.length} post${selectedPosts.length === 1 ? '' : 's'}. ` +
+          'Tell your connected agent: do my queued PostGen jobs.',
+      )
+      setSelected(new Set())
+    } catch (err) {
+      setJobNotice(err instanceof Error ? err.message : 'Could not queue the job.')
+    }
+  }
+
+  const runBulkArchive = async () => {
+    const targets = selectedPosts.filter((post) => post.status !== 'archived')
+    if (targets.length === 0) return
+    if (!window.confirm(`Archive ${targets.length} post${targets.length === 1 ? '' : 's'}? You can find them later with the All filter.`)) return
+    try {
+      await bulkStatus.mutateAsync({ posts: targets, status: 'archived' })
+      setSelected(new Set())
     } catch {
       /* surfaced via bulkError */
     }
@@ -673,6 +711,40 @@ export default function ProjectDetailPage() {
                     {`Delete ${selectedPosts.length}`}
                   </button>
                 </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={createJob.isPending || selectedPosts.length === 0}
+                    onClick={() => void runAgentJob('expand_caption')}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    {createJob.isPending && createJob.variables?.type === 'expand_caption' ? <Spinner /> : null}
+                    Expand captions
+                  </button>
+                  <button
+                    type="button"
+                    disabled={createJob.isPending || selectedPosts.length === 0}
+                    onClick={() => void runAgentJob('regenerate_image')}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    {createJob.isPending && createJob.variables?.type === 'regenerate_image' ? <Spinner /> : null}
+                    Regenerate images
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyBulk || selectedPosts.length === 0}
+                    onClick={() => void runBulkArchive()}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    Archive
+                  </button>
+                </div>
+                <p className="px-1 text-[11px] font-semibold text-ink-soft">
+                  Expand and Regenerate queue a job for your connected agent. PostGen stores it, the agent does the work and reports back here.
+                </p>
+                {jobNotice ? (
+                  <p className="rounded-[14px] bg-mint/50 px-3 py-2 text-[12px] font-bold text-ink">{jobNotice}</p>
+                ) : null}
                 {bulkError ? (
                   <p className="px-1 text-[12px] font-bold text-rose-700">
                     {bulkError instanceof Error ? bulkError.message : 'Bulk action failed'}
@@ -708,6 +780,64 @@ export default function ProjectDetailPage() {
                 targets={[{ itemType: 'project', itemId: p.id, title: p.name }]}
                 onClose={() => setShareOpen(false)}
               />
+            ) : null}
+
+            {(agentJobs.data ?? []).length > 0 ? (
+              <section className="pg-glass rounded-[22px] p-3.5" aria-label="Agent jobs">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[13px] font-extrabold text-ink">Agent jobs</h2>
+                  <span className="text-[11px] font-bold text-ink-soft">
+                    {(agentJobs.data ?? []).filter((j) => j.status === 'pending' || j.status === 'running').length} active
+                  </span>
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  {(agentJobs.data ?? []).slice(0, 5).map((job) => (
+                    <div key={job.id} className="flex items-center gap-2 rounded-[16px] bg-white/55 px-3 py-2">
+                      <span
+                        className={cn(
+                          'h-2.5 w-2.5 shrink-0 rounded-full',
+                          job.status === 'done'
+                            ? 'bg-emerald-500'
+                            : job.status === 'failed'
+                              ? 'bg-rose-500'
+                              : job.status === 'running'
+                                ? 'bg-amber-500'
+                                : 'bg-ink-soft/50',
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-bold text-ink">
+                          {JOB_TYPE_LABEL[job.type]} · {job.post_ids.length} post{job.post_ids.length === 1 ? '' : 's'}
+                        </p>
+                        <p className="truncate text-[11px] font-semibold text-ink-soft">
+                          {job.status === 'pending'
+                            ? 'Waiting for your agent. Tell it: do my queued PostGen jobs.'
+                            : job.status === 'running'
+                              ? 'Agent is working on it.'
+                              : job.status === 'done'
+                                ? String(job.result?.summary ?? 'Done. Drafts updated, ready for your review.')
+                                : job.status === 'failed'
+                                  ? (job.error ?? 'Failed.')
+                                  : 'Cancelled.'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-white/70 px-2 py-1 text-[10px] font-extrabold text-ink capitalize">
+                        {job.status}
+                      </span>
+                      {job.status === 'pending' ? (
+                        <button
+                          type="button"
+                          disabled={cancelJob.isPending}
+                          onClick={() => cancelJob.mutate(job.id)}
+                          className="shrink-0 rounded-full border border-rose-300/70 bg-rose-soft/60 px-2.5 py-1 text-[11px] font-extrabold text-rose-700 transition active:scale-95 disabled:opacity-40"
+                        >
+                          Cancel
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
             ) : null}
 
             {posts.isPending ? (

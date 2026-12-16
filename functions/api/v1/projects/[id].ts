@@ -25,6 +25,9 @@ export function onRequestPatch(ctx: Ctx): Promise<Response> {
       sample_posts: body.sample_posts as string[] | undefined,
       custom_instructions: body.custom_instructions as string | undefined,
       official_links: body.official_links,
+      caption_preset: body.caption_preset as string | undefined,
+      image_theme: body.image_theme as string | undefined,
+      image_theme_colors: body.image_theme_colors,
     })
     await agent.logActivity(ctx.env, auth, 'rest', 'project.update', { table: 'projects', id }, undefined)
     return Response.json({ project })

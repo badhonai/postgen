@@ -11,11 +11,19 @@ const spec = {
       'All writes run the no-repeat guard (409 on duplicates unless "allow_similar": true). ' +
       'For every caption/post, use several short blocks, simple English, minimal punctuation, ' +
       'and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I. ' +
-      'For images, include the actual transparent project logo in the finished composition; never redraw it or leave logo placement for the user.',
+      'Follow the project caption_style preset for caption length and blocks. Before generating an image, check the project image_style theme and colors and match them. Pass prompt_id on asset upload or media attach so provenance is recorded. For images, include the actual transparent project logo in the finished composition; never redraw it or leave logo placement for the user.',
   },
   servers: [{ url: '/api/v1' }],
   security: [{ bearerAuth: [] }],
   paths: {
+    '/profile': {
+      get: { summary: 'My profile + global_instructions', responses: { '200': { description: 'Profile' } } },
+      patch: {
+        summary: 'Update global_instructions (owner only, audit logged)',
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { global_instructions: { type: 'string', nullable: true } } } } } },
+        responses: { '200': { description: 'Updated' } },
+      },
+    },
     '/projects': {
       get: { summary: 'List my projects (lite: id, name, x_username, post_count)', responses: { '200': { description: 'Projects' } } },
       post: {
@@ -38,6 +46,9 @@ const spec = {
                   content_pillars: { type: 'array', items: { type: 'string' } },
                   sample_posts: { type: 'array', items: { type: 'string' } },
                   custom_instructions: { type: 'string' },
+                  caption_preset: { type: 'string', enum: ['premium_big', 'short', 'thread', 'quote'] },
+                  image_theme: { type: 'string', description: 'Current X visual theme to match in images' },
+                  image_theme_colors: { type: 'array', items: { type: 'string' } },
                   official_links: {
                     type: 'array',
                     items: { type: 'object', properties: { label: { type: 'string' }, url: { type: 'string' } } },
@@ -104,6 +115,7 @@ const spec = {
                       properties: {
                         asset_id: { type: 'string' },
                         tweet_position: { type: 'integer', minimum: 1 },
+                        prompt_id: { type: 'string', description: 'Prompt that produced this asset (provenance)' },
                       },
                       required: ['asset_id'],
                     },
@@ -149,7 +161,7 @@ const spec = {
     },
     '/assets/upload': {
       post: {
-        summary: 'Upload media (multipart: file, project_id) → project asset',
+        summary: 'Upload media (multipart: file, project_id, optional prompt_id for provenance)',
         responses: { '201': { description: 'Asset created' } },
       },
     },
@@ -202,6 +214,37 @@ const spec = {
         responses: { '200': { description: 'Contract' } },
       },
     },
+    '/jobs': {
+      get: {
+        summary: 'My bulk-action jobs queued in the app (?status=pending&project_id=…). Claim one, do the work via draft APIs, then complete it.',
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'running', 'done', 'failed', 'cancelled'] } },
+          { name: 'project_id', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: { '200': { description: 'Jobs' } },
+      },
+    },
+    '/jobs/{id}/claim': {
+      post: {
+        summary: 'Claim a pending job (pending to running)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Job' }, '409': { description: 'Job is not pending' } },
+      },
+    },
+    '/jobs/{id}/complete': {
+      post: {
+        summary: 'Mark a job done with { result } summary',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Job' } },
+      },
+    },
+    '/jobs/{id}/fail': {
+      post: {
+        summary: 'Mark a job failed with { error }',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Job' } },
+      },
+    },
     '/prompts': {
       get: {
         summary: 'Saved image prompts (optionally ?project_id=… for that project + globals), each with reference images and signed URLs',
@@ -210,6 +253,16 @@ const spec = {
       post: {
         summary: 'Save a new image prompt (name, prompt, notes, reference_asset_ids, project_ids — empty = global)',
         responses: { '201': { description: 'Created' } },
+      },
+    },
+    '/prompts/{id}/references/{assetId}': {
+      delete: {
+        summary: 'Drop one reference image from a prompt',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'assetId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { '200': { description: 'Updated prompt' } },
       },
     },
     '/prompts/{id}': {

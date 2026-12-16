@@ -12,6 +12,16 @@ type Ctx = { request: Request; env: Env; params: { id?: string } }
 export function onRequestPatch(ctx: Ctx): Promise<Response> {
   return agentRoute(ctx.request, ctx.env, async (auth) => {
     const body = await readJson(ctx.request)
+    if (typeof body.remove_reference_asset_id === 'string' && body.remove_reference_asset_id) {
+      const prompt = await agent.removeImagePromptReference(
+        ctx.env,
+        auth,
+        'api',
+        ctx.params.id ?? '',
+        body.remove_reference_asset_id,
+      )
+      return Response.json({ image_prompt: prompt })
+    }
     const prompt = await agent.updateImagePrompt(ctx.env, auth, 'api', ctx.params.id ?? '', {
       name: body.name,
       prompt: body.prompt,

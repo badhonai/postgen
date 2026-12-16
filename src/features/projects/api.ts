@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { uploadAsset } from '../../lib/media'
-import type { Asset, BrandVoice, OfficialLink, Project } from '../../lib/types'
+import type { Asset, BrandVoice, CaptionPreset, OfficialLink, Project } from '../../lib/types'
+import { captionPresetOf } from '../../lib/types'
 
 function slugify(name: string): string {
   return (
@@ -35,6 +36,9 @@ function projectRow(input: ProjectInput): Record<string, unknown> {
     sample_posts: cleanList(input.samplePosts),
     custom_instructions: input.customInstructions.trim() || null,
     official_links: cleanLinks(input.officialLinks),
+    caption_preset: input.captionPreset,
+    image_theme: input.imageTheme.trim() || null,
+    image_theme_colors: cleanList(input.imageThemeColors),
   }
 }
 
@@ -125,6 +129,9 @@ export type ProjectInput = {
   samplePosts: string[]
   customInstructions: string
   officialLinks: OfficialLink[]
+  captionPreset: CaptionPreset
+  imageTheme: string
+  imageThemeColors: string[]
   /** Files picked in the form, uploaded after the project row exists (or after save). */
   newAssets: File[]
   /** Asset kind per file in newAssets (same order); defaults to 'other'. */
@@ -143,6 +150,9 @@ export const EMPTY_PROJECT_INPUT: ProjectInput = {
   samplePosts: [],
   customInstructions: '',
   officialLinks: [],
+  captionPreset: 'premium_big',
+  imageTheme: '',
+  imageThemeColors: [],
   newAssets: [],
   newAssetKinds: [],
   newLogoIndex: null,
@@ -159,6 +169,9 @@ export function projectInputOf(project: Project): ProjectInput {
     samplePosts: project.sample_posts ?? [],
     customInstructions: project.custom_instructions ?? '',
     officialLinks: project.official_links ?? [],
+    captionPreset: captionPresetOf(project.caption_preset),
+    imageTheme: project.image_theme ?? '',
+    imageThemeColors: project.image_theme_colors ?? [],
     newAssets: [],
     newAssetKinds: [],
     newLogoIndex: null,

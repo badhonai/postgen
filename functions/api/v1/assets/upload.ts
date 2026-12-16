@@ -47,6 +47,17 @@ export function onRequestPost(ctx: Ctx): Promise<Response> {
       .maybeSingle()
     if (!project) return jsonError('project not found', 404)
 
+    const promptId = String(form.get('prompt_id') ?? '').trim() || null
+    if (promptId) {
+      const { data: prompt } = await db
+        .from('image_prompts')
+        .select('id')
+        .eq('id', promptId)
+        .eq('user_id', auth.userId)
+        .maybeSingle()
+      if (!prompt) return jsonError('prompt not found', 404)
+    }
+
     const stamp = Date.now().toString(36)
     const rand = crypto.randomUUID().slice(0, 8)
     const key = `users/${auth.userId}/projects/${projectId}/${stamp}-${rand}.${ext}`
@@ -67,6 +78,7 @@ export function onRequestPost(ctx: Ctx): Promise<Response> {
         width,
         height,
         alt_text: altText,
+        source_prompt_id: promptId,
       })
       .select()
       .single()
@@ -81,7 +93,7 @@ export function onRequestPost(ctx: Ctx): Promise<Response> {
       'rest',
       'asset.upload',
       { table: 'assets', id: asset.id },
-      { filename: asset.filename },
+      { filename: asset.filename, prompt_id: promptId },
     )
     return Response.json({ asset }, { status: 201 })
   })

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { Asset, PostCategory, PostStatus, PostType, Project } from '../../lib/types'
+import type { Asset, CaptionPreset, PostCategory, PostStatus, PostType, Project } from '../../lib/types'
 import {
   CATEGORY_LABELS,
   POST_TYPES,
@@ -8,6 +8,9 @@ import {
   postTypeLimit,
   STATUS_DOT,
   STATUS_LABEL,
+  CAPTION_PRESET_GUIDE,
+  CAPTION_PRESET_LABEL,
+  captionPresetOf,
 } from '../../lib/types'
 import { blacklistHits } from '../../lib/blacklist'
 import { weightedLength } from '../../lib/text'
@@ -36,7 +39,7 @@ function csvToList(value: string): string[] {
     .filter(Boolean)
 }
 
-function PreviewAvatar({ project }: { project?: Pick<Project, 'name' | 'x_username' | 'logo'> | null }) {
+function PreviewAvatar({ project }: { project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null }) {
   const url = useAssetUrl(project?.logo?.r2_key)
   if (url.data) {
     return <img src={url.data} alt="" className="h-11 w-11 rounded-full object-cover ring-1 ring-white/70" />
@@ -53,7 +56,7 @@ function CardHead({
   status,
   badge,
 }: {
-  project?: Pick<Project, 'name' | 'x_username' | 'logo'> | null
+  project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null
   status: PostStatus
   badge?: string
 }) {
@@ -109,7 +112,7 @@ export default function PostForm({
   /** Project blacklist entries — hits warn (not block) while writing. */
   blacklist?: string[]
   /** For the preview header (name, @handle, logo). */
-  project?: Pick<Project, 'name' | 'x_username' | 'logo'> | null
+  project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null
   onSubmit: (input: SavePostInput) => void
   onCancel: () => void
   /** Fires on every edit with the current snapshot (used for autosave + ⌘S). */
@@ -578,6 +581,14 @@ export default function PostForm({
         </div>
       ) : null}
 
+      <XPreview
+        project={project}
+        text={type === 'quote' ? comment || current : current}
+        media={mediaHere}
+        count={count}
+        limit={limit}
+      />
+
       <div className="flex gap-3 pt-2">
         <Button type="submit" disabled={busy} className="flex-1">
           {busy
@@ -630,6 +641,11 @@ function AttachedImage({ asset, onRemove }: { asset: Asset; onRemove: () => void
       ) : (
         <div className="flex aspect-video w-full items-center justify-center text-3xl">{isVideo ? '🎬' : '🎨'}</div>
       )}
+      {asset.source_prompt_id ? (
+        <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
+          Made with saved prompt
+        </span>
+      ) : null}
       <button
         type="button"
         onClick={onRemove}
@@ -638,6 +654,83 @@ function AttachedImage({ asset, onRemove }: { asset: Asset; onRemove: () => void
       >
         ✕
       </button>
+    </div>
+  )
+}
+
+/** Phone-like X preview: exact caption blocks, 16:9 media crop, handle, premium counter. */
+function XPreview({
+  project,
+  text,
+  media,
+  count,
+  limit,
+}: {
+  project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null
+  text: string
+  media: Array<{ tweetIndex: number; asset: Asset }>
+  count: number
+  limit: number
+}) {
+  const preset = captionPresetOf(project?.caption_preset)
+  const guide = CAPTION_PRESET_GUIDE[preset]
+  const inRange = count === 0 || (count >= guide.min && count <= guide.max)
+  return (
+    <div className="mx-auto w-full max-w-[420px] rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_12px_32px_rgba(70,60,130,0.14)]">
+      <p className="mb-3 text-[10px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
+        X preview
+      </p>
+      <div className="flex items-center gap-2.5">
+        <PreviewAvatar project={project} />
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-extrabold text-black">{project?.name ?? 'Project'}</p>
+          <p className="truncate text-[13px] text-neutral-500">@{project?.x_username ?? 'project'}</p>
+        </div>
+      </div>
+      <p className="mt-3 text-[15px] leading-snug whitespace-pre-wrap text-black">
+        {text || 'Your caption will show here, block by block.'}
+      </p>
+      {media.length > 0 ? (
+        <div className="mt-3 space-y-2">
+          {media.map((m) => (
+            <PreviewMedia key={m.asset.id} asset={m.asset} />
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-200 pt-3 text-[11px] font-bold text-neutral-500">
+        <span className={count > limit ? 'text-rose-600' : ''}>
+          {count.toLocaleString()} / {limit.toLocaleString()} premium
+        </span>
+        <span aria-hidden>·</span>
+        <span className={inRange ? 'text-emerald-600' : 'text-amber-600'}>
+          {CAPTION_PRESET_LABEL[preset]} target {guide.min}-{guide.max}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function PreviewMedia({ asset }: { asset: Asset }) {
+  const url = useAssetUrl(asset.r2_key)
+  const isVideo = asset.mime_type.startsWith('video/')
+  return (
+    <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-neutral-200">
+      {url.data ? (
+        isVideo ? (
+          <video src={url.data} controls className="h-full w-full object-cover" />
+        ) : (
+          <img src={url.data} alt={asset.alt_text ?? asset.filename} className="h-full w-full object-cover" />
+        )
+      ) : (
+        <div className="flex h-full w-full items-center justify-center text-sm font-bold text-neutral-400">
+          16:9 media
+        </div>
+      )}
+      {asset.source_prompt_id ? (
+        <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
+          Made with saved prompt
+        </span>
+      ) : null}
     </div>
   )
 }

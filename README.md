@@ -43,7 +43,7 @@ No feature branches, no preview environments — **real tests on real production
 ```
 postgen/
 ├─ functions/api/          # Pages Functions
-│  ├─ mcp.ts               # MCP server (Streamable HTTP) — 12 tools
+│  ├─ mcp.ts               # MCP server (Streamable HTTP) — 20 tools
 │  ├─ media/               # upload · sign · [[key]] · delete  (R2, private)
 │  ├─ v1/                  # REST agent API (+ index.ts = OpenAPI 3.1 spec)
 │  │  ├─ projects.ts · projects/[id].ts · knowledge.ts
@@ -371,7 +371,7 @@ External AI tools connect **into** PostGen and draft posts (drafts-only — you 
 
 - **Copy for your agent (Settings → AI)** — one click creates a fresh API key
   (`Agent (one-paste)`) and copies a ready-made brief to paste into any agent
-  chat: the MCP link + REST/OpenAPI URLs, the key, all 12 tools, and the rules
+  chat: the MCP link + REST/OpenAPI URLs, the key, all 20 tools, and the rules
   (drafts-only, no-repeat, brand voice/blacklist, official links only). The agent
   connects, lists your projects, and waits — no explaining PostGen in chat. The
   pack text lives in `src/features/agents/agentSetup.ts`; re-copying reuses the
@@ -379,12 +379,12 @@ External AI tools connect **into** PostGen and draft posts (drafts-only — you 
   (only their hash is stored), which is why the pack always uses a fresh key.
 - **REST**: `https://postgen.pages.dev/api/v1` — OpenAPI 3.1 spec at the same URL.
   Auth: `Authorization: Bearer pgk_live_…` (create keys in **Settings → AI connections**).
-- **MCP** (Streamable HTTP): `https://postgen.pages.dev/api/mcp` — 12 tools:
+- **MCP** (Streamable HTTP): `https://postgen.pages.dev/api/mcp` — 20 tools:
   `list_projects` (lite: name/@handle/count), `get_project` (full profile +
   `brand_logo` + `char_limit`), `list_posts`, `create_draft`, `update_draft`,
   `append_to_thread`, `find_similar`, `list_assets`, `list_image_prompts`
   (`?project_id` filter), `create_image_prompt`, `update_image_prompt`,
-  `delete_image_prompt` + `project://…` resources.
+  `delete_image_prompt`, `remove_prompt_reference`, `get_global_instructions`, `update_global_instructions` + `project://…` resources.
   Claude Desktop / Claude Code:
   `npx mcp-remote https://postgen.pages.dev/api/mcp --header "Authorization: Bearer pgk_live_…"`
 - **Guardrails** (every write, web + agents): drafts-only for agents, the no-repeat
@@ -417,6 +417,8 @@ X** now asks “Did you post it?” — Yes moves the post to Published
 ### REST endpoints
 
 ```
+GET    /api/v1/profile                     my profile + global_instructions
+PATCH  /api/v1/profile                     update global_instructions (audit logged)
 GET    /api/v1/projects                    list my projects
 POST   /api/v1/projects                    create a project
 GET    /api/v1/projects/:id                project + brand voice + profile
@@ -432,6 +434,7 @@ POST   /api/v1/prompts                     create a prompt
 GET    /api/v1/prompts/:id                 one prompt
 PATCH  /api/v1/prompts/:id                 update (whole object)
 DELETE /api/v1/prompts/:id                 delete
+DELETE /api/v1/prompts/:id/references/:assetId  drop one reference image
 ```
 
 Posts writes (`POST /api/v1/posts`, `PUT /api/v1/posts/:id/tweets`,
@@ -557,6 +560,17 @@ Per-project **blacklist words/symbols** (part of the brand profile):
 
 ---
 
+## Bulk agent jobs
+
+Select drafts in a project, then Expand captions or Regenerate images.
+PostGen stores an `agent_jobs` row (pending); a connected agent claims it
+(`list_agent_jobs` / `GET /api/v1/jobs?status=pending`), does the work through
+the normal draft APIs, and marks it complete or failed. Job status and cancel
+(for pending jobs) show on the project page. Archive is a direct owner action
+in the same bulk bar, since agents stay drafts-only. Reminders per project can
+be turned off or snoozed (1 day / 1 week) in Planner, Reminders; off projects
+have no due status and no badge count.
+
 ## Roadmap
 
 - **M0** ✅ scaffold, schema + RLS, dedupe engine, keep-alive, deploy config
@@ -577,7 +591,7 @@ Full detail in [`PLAN.md`](./PLAN.md).
 ## Current state & known gaps
 
 **Live:** <https://postgen.pages.dev> · `origin/main` deploys on every push ·
-12 MCP tools · migrations auto-apply via the Supabase GitHub integration.
+20 MCP tools · migrations auto-apply via the Supabase GitHub integration.
 
 **All suites green** (`scripts/e2e.mjs` in-repo; the Playwright suites live in
 `/home/user/shots/` and run against production):

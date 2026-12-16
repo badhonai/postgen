@@ -2,6 +2,7 @@ import { serviceClient } from './auth'
 import type { Env } from './env'
 import { sha256Hex, threadToContentText, weightedLength } from '../../src/lib/text'
 import { blacklistHits } from '../../src/lib/blacklist'
+import { CAPTION_PRESET_GUIDE, captionPresetOf, type CaptionPreset } from '../../src/lib/types'
 import { signAsset } from './signing'
 
 export class AgentError extends Error {
@@ -101,6 +102,47 @@ export async function logActivity(
   if (error) console.error('agent_activity insert failed:', error.message)
 }
 
+// ────────────────────────────── profile ──────────────────────────────
+
+/** Account-wide global instructions for the API key owner only. */
+export async function getProfile(env: Env, userId: string) {
+  const { data, error } = await db(env)
+    .from('profiles')
+    .select('id, display_name, global_instructions')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) fail(error)
+  if (!data) throw new AgentError(404, { error: 'profile not found' })
+  return data
+}
+
+export async function updateProfile(
+  env: Env,
+  auth: AgentAuth,
+  via: CreatedVia,
+  input: { globalInstructions?: unknown },
+) {
+  if (input.globalInstructions !== undefined && typeof input.globalInstructions !== 'string' && input.globalInstructions !== null) {
+    throw new AgentError(400, { error: 'global_instructions must be a string or null' })
+  }
+  const text = typeof input.globalInstructions === 'string' ? input.globalInstructions.trim() : null
+  if (text && text.length > 8000) {
+    throw new AgentError(400, { error: 'global_instructions too long', message: 'max 8000 characters' })
+  }
+  const { data, error } = await db(env)
+    .from('profiles')
+    .update({ global_instructions: text || null })
+    .eq('id', auth.userId)
+    .select('id, display_name, global_instructions')
+    .maybeSingle()
+  if (error) fail(error)
+  if (!data) throw new AgentError(404, { error: 'profile not found' })
+  await logActivity(env, auth, surfaceOf(via), 'profile.update', { table: 'profiles', id: auth.userId }, {
+    global_instructions_chars: text?.length ?? 0,
+  })
+  return data
+}
+
 // ────────────────────────────── projects ──────────────────────────────
 
 /**
@@ -112,7 +154,7 @@ export async function logActivity(
 export async function listProjects(env: Env, userId: string) {
   const { data, error } = await db(env)
     .from('projects')
-    .select('id, name, slug, x_username, x_premium, logo_asset_id, created_at, posts(count)')
+    .select('id, name, slug, x_username, x_premium, caption_preset, image_theme, logo_asset_id, created_at, posts(count)')
     .eq('user_id', userId)
     .order('created_at')
   if (error) fail(error)
@@ -162,7 +204,7 @@ export async function getProject(env: Env, userId: string, id: string, origin?: 
   // the project's custom_instructions may name a different variant.
   const { data: logoRows } = await client
     .from('assets')
-    .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, r2_key, created_at')
+    .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, source_prompt_id, r2_key, created_at')
     .eq('project_id', id)
     .eq('user_id', userId)
     .in('kind', [...LOGO_KINDS])
@@ -185,6 +227,16 @@ export async function getProject(env: Env, userId: string, id: string, origin?: 
     // Applies to EVERY project of this user; the project's own
     // custom_instructions add project-specific rules on top.
     global_instructions: globalInstructions,
+    caption_style: {
+      preset: captionPresetOf((project as { caption_preset?: unknown }).caption_preset),
+      ...CAPTION_PRESET_GUIDE[captionPresetOf((project as { caption_preset?: unknown }).caption_preset)],
+    },
+    image_style: {
+      theme: (project as { image_theme?: string | null }).image_theme ?? null,
+      colors: (project as { image_theme_colors?: string[] }).image_theme_colors ?? [],
+      guidance:
+        'Before generating any image, check this project image theme and colors and match them. If theme is empty, check the project current X posts first and save the theme on the project.',
+    },
     // One limit for everyone: 25,000 weighted chars (no Premium split).
     char_limit: 25000,
     brand_logo: {
@@ -206,6 +258,9 @@ export type ProjectWrite = {
   sample_posts?: string[]
   custom_instructions?: string
   official_links?: unknown
+  caption_preset?: string
+  image_theme?: string
+  image_theme_colors?: unknown
 }
 
 function projectProfileFields(input: ProjectWrite): Record<string, unknown> {
@@ -216,6 +271,9 @@ function projectProfileFields(input: ProjectWrite): Record<string, unknown> {
   if (input.sample_posts !== undefined) fields.sample_posts = input.sample_posts.map((c) => c.trim()).filter(Boolean)
   if (input.custom_instructions !== undefined) fields.custom_instructions = input.custom_instructions.trim() || null
   if (input.official_links !== undefined) fields.official_links = input.official_links ?? []
+  if (input.caption_preset !== undefined) fields.caption_preset = captionPresetOf(input.caption_preset)
+  if (input.image_theme !== undefined) fields.image_theme = input.image_theme.trim().slice(0, 500) || null
+  if (input.image_theme_colors !== undefined) fields.image_theme_colors = cleanColorCodes(input.image_theme_colors)
   return fields
 }
 
@@ -291,7 +349,7 @@ export type PostWrite = {
   /** Type-specific extras — quote: { source, comment }. */
   meta?: Record<string, unknown>
   /** Images to attach: [{ asset_id, tweet_position }] (tweet_position defaults to 1). */
-  media?: Array<{ asset_id: string; tweet_position?: number }>
+  media?: Array<{ asset_id: string; tweet_position?: number; prompt_id?: string }>
   allowSimilar?: boolean
 }
 
@@ -329,7 +387,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * Validates the caller's media list and shapes it for p_media.
  * `position` is the order of the image *within* its tweet (1-based).
  */
-function assertMedia(media: unknown): Array<{ tweet_position: number; asset_id: string; position: number }> {
+function assertMedia(
+  media: unknown,
+): Array<{ tweet_position: number; asset_id: string; position: number; prompt_id?: string }> {
   if (media === undefined || media === null) return []
   if (!Array.isArray(media)) {
     throw new AgentError(400, { error: 'media must be an array of { asset_id, tweet_position }' })
@@ -345,9 +405,13 @@ function assertMedia(media: unknown): Array<{ tweet_position: number; asset_id: 
     if (!Number.isInteger(pos) || pos < 1) {
       throw new AgentError(400, { error: 'media[].tweet_position must be an integer >= 1' })
     }
+    const promptId = m.prompt_id === undefined || m.prompt_id === null ? undefined : String(m.prompt_id)
+    if (promptId !== undefined && !UUID_RE.test(promptId)) {
+      throw new AgentError(400, { error: 'media[].prompt_id must be a uuid' })
+    }
     const n = (seen.get(pos) ?? 0) + 1
     seen.set(pos, n)
-    return { tweet_position: pos, asset_id: assetId, position: n }
+    return { tweet_position: pos, asset_id: assetId, position: n, prompt_id: promptId }
   })
 }
 
@@ -361,6 +425,45 @@ async function assertOwnedAssets(env: Env, userId: string, media: Array<{ asset_
   const missing = ids.filter((id) => !owned.has(id))
   if (missing.length > 0) {
     throw new AgentError(400, { error: 'unknown asset_id', message: `not your assets: ${missing.join(', ')}` })
+  }
+}
+
+/** Record prompt provenance on assets when media carries prompt_id. */
+async function applyPromptProvenance(
+  env: Env,
+  userId: string,
+  media: Array<{ asset_id: string; prompt_id?: string }>,
+) {
+  for (const m of media) {
+    if (!m.prompt_id) continue
+    const { data: prompt } = await db(env)
+      .from('image_prompts')
+      .select('id')
+      .eq('id', m.prompt_id)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (!prompt) throw new AgentError(400, { error: 'unknown prompt_id', message: `not your prompt: ${m.prompt_id}` })
+    const { error } = await db(env)
+      .from('assets')
+      .update({ source_prompt_id: m.prompt_id })
+      .eq('id', m.asset_id)
+      .eq('user_id', userId)
+    if (error) fail(error)
+  }
+}
+
+/** Caption preset lint: guidance result, never a hard block. */
+export function captionLint(presetValue: unknown, tweets: string[]) {
+  const preset: CaptionPreset = captionPresetOf(presetValue)
+  const guide = CAPTION_PRESET_GUIDE[preset]
+  const lengths = tweets.map((t) => weightedLength(t))
+  return {
+    preset,
+    target_min: guide.min,
+    target_max: guide.max,
+    lengths,
+    in_range: lengths.every((n) => n === 0 || (n >= guide.min && n <= guide.max)),
+    guidance: guide.guidance,
   }
 }
 
@@ -516,7 +619,7 @@ export async function getPost(env: Env, userId: string, id: string) {
   if (tweetIds.length > 0) {
     const { data: mediaRows, error: mErr } = await client
       .from('post_media')
-      .select('post_tweet_id, position, assets(id, r2_key, filename, mime_type)')
+      .select('post_tweet_id, position, assets(id, r2_key, filename, mime_type, source_prompt_id)')
       .in('post_tweet_id', tweetIds)
       .order('position')
     if (mErr) fail(mErr)
@@ -547,7 +650,7 @@ export async function createDraft(
   const client = db(env)
   const { data: project } = await client
     .from('projects')
-    .select('id, brand_voice, x_premium')
+    .select('id, brand_voice, x_premium, caption_preset')
     .eq('id', input.projectId)
     .eq('user_id', auth.userId)
     .maybeSingle()
@@ -580,8 +683,10 @@ export async function createDraft(
   })
   if (error) fail(error)
 
+  await applyPromptProvenance(env, auth.userId, media)
   await logActivity(env, auth, surfaceOf(via), 'post.create', { table: 'posts', id: postId as string }, { via, title: input.title ?? '' })
-  return getPost(env, auth.userId, postId as string)
+  const post = await getPost(env, auth.userId, postId as string)
+  return { ...post, caption_lint: captionLint((project as { caption_preset?: unknown }).caption_preset, tweets) }
 }
 
 export async function updateDraft(
@@ -623,7 +728,7 @@ export async function updateDraft(
 
   const { data: projectRow } = await db(env)
     .from('projects')
-    .select('brand_voice, x_premium')
+    .select('brand_voice, x_premium, caption_preset')
     .eq('id', existing.project_id)
     .maybeSingle()
   assertCharLimit(type, tweets)
@@ -654,8 +759,10 @@ export async function updateDraft(
   })
   if (error) fail(error)
 
+  await applyPromptProvenance(env, auth.userId, media)
   await logActivity(env, auth, surfaceOf(via), 'post.update', { table: 'posts', id }, { via })
-  return getPost(env, auth.userId, id)
+  const post = await getPost(env, auth.userId, id)
+  return { ...post, caption_lint: captionLint((projectRow as { caption_preset?: unknown } | null)?.caption_preset, tweets) }
 }
 
 export async function appendThread(
@@ -758,6 +865,7 @@ export type AssetSummary = {
   height: number | null
   alt_text: string | null
   kind: string
+  source_prompt_id: string | null
   created_at: string
   url: string | null
 }
@@ -774,7 +882,7 @@ export async function listAssets(
 ): Promise<AssetSummary[]> {
   let q = db(env)
     .from('assets')
-    .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, r2_key, created_at')
+    .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, source_prompt_id, r2_key, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(200)
@@ -877,7 +985,7 @@ export async function listImagePrompts(
   if (wanted.length > 0) {
     const { data: assets, error: aErr } = await db(env)
       .from('assets')
-      .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, r2_key, created_at')
+      .select('id, project_id, filename, mime_type, size_bytes, width, height, alt_text, kind, source_prompt_id, r2_key, created_at')
       .eq('user_id', userId)
       .in('id', wanted)
     if (aErr) fail(aErr)
@@ -890,6 +998,16 @@ export async function listImagePrompts(
         }),
       ),
     )
+  }
+
+  const { data: generated } = await db(env)
+    .from('assets')
+    .select('id, source_prompt_id')
+    .eq('user_id', userId)
+    .in('source_prompt_id', prompts.map((p) => p.id))
+  const generatedByPrompt = new Map<string, string[]>()
+  for (const row of (generated ?? []) as Array<{ id: string; source_prompt_id: string }>) {
+    generatedByPrompt.set(row.source_prompt_id, [...(generatedByPrompt.get(row.source_prompt_id) ?? []), row.id])
   }
 
   return prompts.map((p) => {
@@ -905,6 +1023,7 @@ export async function listImagePrompts(
       // The gate: covers become generation references ONLY when the
       // owner enabled it for this prompt.
       reference_assets: p.use_reference_images ? covers : [],
+      generated_asset_ids: generatedByPrompt.get(p.id) ?? [],
     }
   })
 }
@@ -1055,4 +1174,142 @@ export async function deleteImagePrompt(env: Env, auth: AgentAuth, via: CreatedV
     name: removed.name,
   })
   return removed
+}
+
+/** Drop ONE reference/cover asset from a prompt, keeping the rest in order. */
+export async function removeImagePromptReference(
+  env: Env,
+  auth: AgentAuth,
+  via: CreatedVia,
+  id: string,
+  assetId: string,
+) {
+  const { data: existing, error: readErr } = await db(env)
+    .from('image_prompts')
+    .select('*')
+    .eq('id', id)
+    .eq('user_id', auth.userId)
+    .maybeSingle()
+  if (readErr) fail(readErr)
+  if (!existing) throw new AgentError(404, { error: 'image prompt not found' })
+  const refs = ((existing as ImagePromptRow).reference_asset_ids ?? []).filter((r) => r !== assetId)
+  const { data, error } = await db(env)
+    .from('image_prompts')
+    .update({ reference_asset_ids: refs })
+    .eq('id', id)
+    .eq('user_id', auth.userId)
+    .select()
+    .single()
+  if (error) fail(error)
+  await logActivity(env, auth, surfaceOf(via), 'image_prompt.reference_remove', { table: 'image_prompts', id }, {
+    asset_id: assetId,
+    references: refs.length,
+  })
+  return data as ImagePromptRow
+}
+
+// ────────────────────────────── agent jobs ──────────────────────────────
+// Bulk-action queue: the owner creates jobs in the web app, a connected
+// agent claims and does the work through the normal draft APIs, then
+// marks the job complete or failed. PostGen only stores and tracks.
+
+export type AgentJobType = 'expand_caption' | 'regenerate_image' | 'add_prompt' | 'archive_drafts'
+export type AgentJobStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled'
+
+const JOB_COLUMNS =
+  'id, user_id, type, status, project_id, post_ids, payload, result, error, created_at, updated_at, claimed_at, completed_at'
+
+export async function listAgentJobs(
+  env: Env,
+  userId: string,
+  opts: { status?: string; projectId?: string } = {},
+) {
+  let q = db(env)
+    .from('agent_jobs')
+    .select(JOB_COLUMNS)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (opts.status) q = q.eq('status', opts.status)
+  if (opts.projectId) q = q.eq('project_id', opts.projectId)
+  const { data, error } = await q
+  if (error) fail(error)
+  return data ?? []
+}
+
+async function transitionAgentJob(
+  env: Env,
+  auth: AgentAuth,
+  via: CreatedVia,
+  id: string,
+  from: AgentJobStatus[],
+  patch: Record<string, unknown>,
+  action: string,
+) {
+  if (!id) throw new AgentError(400, { error: 'job id required' })
+  const { data, error } = await db(env)
+    .from('agent_jobs')
+    .update(patch)
+    .eq('id', id)
+    .eq('user_id', auth.userId)
+    .in('status', from)
+    .select(JOB_COLUMNS)
+    .maybeSingle()
+  if (error) fail(error)
+  if (!data) {
+    // Distinguish missing/not-owned from wrong state, without leaking others' jobs.
+    const { data: existing } = await db(env)
+      .from('agent_jobs')
+      .select('id, status')
+      .eq('id', id)
+      .eq('user_id', auth.userId)
+      .maybeSingle()
+    if (!existing) throw new AgentError(404, { error: 'job not found' })
+    throw new AgentError(409, {
+      error: 'job_state',
+      message: `Job is ${(existing as { status: string }).status}, expected ${from.join(' or ')}`,
+    })
+  }
+  await logActivity(env, auth, surfaceOf(via), action, { table: 'agent_jobs', id }, {
+    type: (data as { type?: string }).type,
+    post_count: ((data as { post_ids?: unknown[] }).post_ids ?? []).length,
+  })
+  return data
+}
+
+export async function claimAgentJob(env: Env, auth: AgentAuth, via: CreatedVia, id: string) {
+  return transitionAgentJob(
+    env, auth, via, id, ['pending'],
+    { status: 'running', claimed_at: new Date().toISOString(), error: null },
+    'job.claim',
+  )
+}
+
+export async function completeAgentJob(
+  env: Env, auth: AgentAuth, via: CreatedVia, id: string, result: unknown,
+) {
+  return transitionAgentJob(
+    env, auth, via, id, ['running', 'pending'],
+    {
+      status: 'done',
+      result: result && typeof result === 'object' ? result : { summary: String(result ?? 'done') },
+      error: null,
+      completed_at: new Date().toISOString(),
+    },
+    'job.complete',
+  )
+}
+
+export async function failAgentJob(
+  env: Env, auth: AgentAuth, via: CreatedVia, id: string, errorText: unknown,
+) {
+  return transitionAgentJob(
+    env, auth, via, id, ['running', 'pending'],
+    {
+      status: 'failed',
+      error: typeof errorText === 'string' && errorText.trim() ? errorText.trim().slice(0, 2000) : 'agent reported failure',
+      completed_at: new Date().toISOString(),
+    },
+    'job.fail',
+  )
 }

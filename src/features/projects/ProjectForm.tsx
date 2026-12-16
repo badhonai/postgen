@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { BrandVoice, OfficialLink, Project } from '../../lib/types'
-import { Button, ErrorBox, Field, Input, Textarea } from '../../components/ui'
+import type { BrandVoice, CaptionPreset, OfficialLink, Project } from '../../lib/types'
+import { CAPTION_PRESETS, CAPTION_PRESET_LABEL } from '../../lib/types'
+import { Button, ErrorBox, Field, Input, Select, Textarea } from '../../components/ui'
 import BrandVoiceEditor from './BrandVoiceEditor'
 import type { ProjectInput } from './api'
 import { EMPTY_PROJECT_INPUT, projectInputOf } from './api'
@@ -396,6 +397,42 @@ export default function ProjectForm({
             <p className="mt-1 text-[11px] font-semibold text-ink-soft">
               Only what's specific to this project — your global instructions (Settings) always apply too.
             </p>
+          </Field>
+
+          <Field label="Caption style">
+            <Select
+              value={draft.captionPreset}
+              onChange={(e) => set({ captionPreset: e.target.value as CaptionPreset })}
+            >
+              {CAPTION_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>
+                  {CAPTION_PRESET_LABEL[preset]}
+                </option>
+              ))}
+            </Select>
+            <p className="mt-1 text-[11px] font-semibold text-ink-soft">
+              Agents follow this length and block style for this project.
+            </p>
+          </Field>
+
+          <Field label="Image theme">
+            <Textarea
+              rows={2}
+              value={draft.imageTheme}
+              onChange={(e) => set({ imageTheme: e.target.value })}
+              placeholder="e.g. Yellow and black, huge bold type, horse silhouette watermark"
+            />
+            <p className="mt-1 text-[11px] font-semibold text-ink-soft">
+              Current X visual theme. Agents check and match it before generating images.
+            </p>
+          </Field>
+
+          <Field label="Image theme colors">
+            <CsvInput
+              value={draft.imageThemeColors}
+              onChange={(next) => set({ imageThemeColors: next })}
+              placeholder="#FFC400, #000000, #FFFFFF"
+            />
           </Field>
 
           <Field label="Official links">

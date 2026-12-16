@@ -19,6 +19,48 @@ export type Profile = {
   updated_at: string
 }
 
+export const CAPTION_PRESETS = ['premium_big', 'short', 'thread', 'quote'] as const
+export type CaptionPreset = (typeof CAPTION_PRESETS)[number]
+
+export const CAPTION_PRESET_LABEL: Record<CaptionPreset, string> = {
+  premium_big: 'Premium big (700-1100)',
+  short: 'Short (265-279)',
+  thread: 'Thread (short blocks)',
+  quote: 'Quote (short take)',
+}
+
+/** Target caption length + block guidance per preset. Guidance, not a hard cap. */
+export const CAPTION_PRESET_GUIDE: Record<
+  CaptionPreset,
+  { min: number; max: number; guidance: string }
+> = {
+  premium_big: {
+    min: 700,
+    max: 1100,
+    guidance:
+      'Write 700 to 1100 characters in mixed blocks: small blocks where needed, larger paragraph blocks where it matters, blank line between blocks. Not one gap after every line, not all blocks equal.',
+  },
+  short: {
+    min: 265,
+    max: 279,
+    guidance: 'Write 265 to 279 characters in a few short blocks separated by blank lines.',
+  },
+  thread: {
+    min: 200,
+    max: 280,
+    guidance: 'Write a thread: each tweet 200 to 280 characters, one clear point per tweet.',
+  },
+  quote: {
+    min: 200,
+    max: 500,
+    guidance: 'Write a short quote post take of 200 to 500 characters in mixed blocks.',
+  },
+}
+
+export function captionPresetOf(value: unknown): CaptionPreset {
+  return CAPTION_PRESETS.includes(value as CaptionPreset) ? (value as CaptionPreset) : 'premium_big'
+}
+
 export type Project = {
   id: string
   user_id: string
@@ -31,6 +73,9 @@ export type Project = {
   content_pillars: string[]
   sample_posts: string[]
   custom_instructions: string | null
+  caption_preset: CaptionPreset
+  image_theme: string | null
+  image_theme_colors: string[]
   official_links: OfficialLink[]
   logo_asset_id: string | null
   /** User-chosen display order from Settings (lower first; null = unordered, goes last). */
@@ -146,6 +191,8 @@ export type Asset = {
   alt_text: string | null
   /** Role label: logo | mascot | product | other (free text). */
   kind: string
+  /** Saved image prompt that produced this asset, when known. */
+  source_prompt_id: string | null
   created_at: string
   updated_at: string
 }

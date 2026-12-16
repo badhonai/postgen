@@ -20,7 +20,7 @@ const TOOLS = [
   },
   {
     name: 'get_project',
-    description: 'Get ONE project in full: description, brand voice & blacklist, pillars, samples, custom instructions PLUS global_instructions (account-wide rules that apply to every project — always follow both), official links, knowledge, char_limit (25000) and brand_logo (use brand_logo.transparent_name for generated images unless custom_instructions say otherwise). For every caption/post, use several short blocks, simple English, minimal punctuation, and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I. For images, create a finished composition with the real transparent logo included; never redraw it, and do not leave logo placement for the user to edit later.',
+    description: 'Get ONE project in full: description, brand voice & blacklist, pillars, samples, custom instructions PLUS global_instructions (account-wide rules that apply to every project — always follow both), official links, knowledge, char_limit (25000), caption_style preset, image_style theme (check and match it before generating any image) and brand_logo (use brand_logo.transparent_name for generated images unless custom_instructions say otherwise). For every caption/post, use several short blocks, simple English, minimal punctuation, and capitalize the first word; keep later words lowercase except proper names, brands, acronyms and I. For images, create a finished composition with the real transparent logo included; never redraw it, and do not leave logo placement for the user to edit later.',
     inputSchema: {
       type: 'object',
       properties: { project_id: { type: 'string', description: 'Project UUID' } },
@@ -298,6 +298,76 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_global_instructions',
+    description: 'Read the account-wide global instructions that apply to every project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'update_global_instructions',
+    description: 'Replace the account-wide global instructions. Only when the user asks to change them. Audit logged.',
+    inputSchema: {
+      type: 'object',
+      properties: { global_instructions: { type: 'string', description: 'Full replacement text, max 8000 chars. Empty clears it.' } },
+      required: ['global_instructions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'remove_prompt_reference',
+    description: 'Drop ONE reference/cover image from a saved image prompt, keeping the rest in order.',
+    inputSchema: {
+      type: 'object',
+      properties: { prompt_id: { type: 'string' }, asset_id: { type: 'string' } },
+      required: ['prompt_id', 'asset_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_agent_jobs',
+    description: 'List bulk-action jobs the owner queued in the app (expand_caption, regenerate_image, add_prompt). Default: pending only. Claim one, do the work via draft APIs, then complete it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['pending', 'running', 'done', 'failed', 'cancelled'] },
+        project_id: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'claim_agent_job',
+    description: 'Claim a pending bulk-action job (pending to running) before doing its work.',
+    inputSchema: {
+      type: 'object',
+      properties: { job_id: { type: 'string' } },
+      required: ['job_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'complete_agent_job',
+    description: 'Mark a claimed bulk-action job done, with a short result summary (counts, post ids updated).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string' },
+        result: { type: 'object', description: 'e.g. { updated: 12, failed: 0, summary: "..." }' },
+      },
+      required: ['job_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'fail_agent_job',
+    description: 'Mark a claimed bulk-action job failed with the reason, so the owner sees it in the app.',
+    inputSchema: {
+      type: 'object',
+      properties: { job_id: { type: 'string' }, error: { type: 'string' } },
+      required: ['job_id', 'error'],
+      additionalProperties: false,
+    },
+  },
 ] as const
 
 type Rpc = { jsonrpc: '2.0'; id?: number | string | null; method: string; params?: Record<string, unknown> }
@@ -432,10 +502,31 @@ async function callTool(
           colorCodes: args.color_codes,
         }),
       })
+    case 'get_global_instructions':
+      return toolText({ profile: await agent.getProfile(env, auth.userId) })
+    case 'update_global_instructions':
+      return toolText({ profile: await agent.updateProfile(env, auth, via, { globalInstructions: args.global_instructions }) })
+    case 'remove_prompt_reference':
+      return toolText({
+        image_prompt: await agent.removeImagePromptReference(env, auth, via, String(args.prompt_id ?? ''), String(args.asset_id ?? '')),
+      })
     case 'delete_image_prompt':
       return toolText({
         deleted: await agent.deleteImagePrompt(env, auth, via, String(args.prompt_id ?? '')),
       })
+    case 'list_agent_jobs':
+      return toolText({
+        jobs: await agent.listAgentJobs(env, auth.userId, {
+          status: (args.status as string | undefined) ?? 'pending',
+          projectId: args.project_id as string | undefined,
+        }),
+      })
+    case 'claim_agent_job':
+      return toolText({ job: await agent.claimAgentJob(env, auth, via, String(args.job_id ?? '')) })
+    case 'complete_agent_job':
+      return toolText({ job: await agent.completeAgentJob(env, auth, via, String(args.job_id ?? ''), args.result ?? {}) })
+    case 'fail_agent_job':
+      return toolText({ job: await agent.failAgentJob(env, auth, via, String(args.job_id ?? ''), args.error) })
     default:
       throw new agent.AgentError(-32602, { error: `unknown tool: ${name}` })
   }

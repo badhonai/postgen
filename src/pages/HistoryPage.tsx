@@ -7,6 +7,7 @@ import { ErrorBox, Skeleton } from '../components/ui'
 import TabBar from '../components/TabBar'
 import {
   computeCadenceStatus,
+  isCadenceEnabled,
   loadCadences,
   loadManualPosts,
   logManualPost,
@@ -269,6 +270,7 @@ export default function HistoryPage() {
         lastIso,
         cadence.intervalDays,
         now,
+        { enabled: cadence.enabled, snoozeUntil: cadence.snoozeUntil },
       )
 
       return {
@@ -287,13 +289,70 @@ export default function HistoryPage() {
     let due = 0
     let onTrack = 0
     let overdue = 0
+    let off = 0
+    let snoozed = 0
+    let none = 0
     for (const ps of projectStatuses) {
       if (ps.status === 'due') due++
       else if (ps.status === 'overdue') overdue++
       else if (ps.status === 'on_track') onTrack++
+      else if (ps.status === 'off') off++
+      else if (ps.status === 'snoozed') snoozed++
+      else if (ps.status === 'none') none++
     }
-    return { due, onTrack, overdue, total: projectStatuses.length }
+    return { due, onTrack, overdue, off, snoozed, none, needs: due + overdue + none, total: projectStatuses.length }
   }, [projectStatuses])
+
+
+  // Reminders redesign: due first, everything else tucked away
+  type ReminderFilter = 'needs' | 'all' | 'due' | 'overdue' | 'on_track' | 'off' | 'snoozed' | 'quiet'
+  const [reminderFilter, setReminderFilter] = useState<ReminderFilter>('needs')
+  const [reminderSearch, setReminderSearch] = useState('')
+  const [expandedProject, setExpandedProject] = useState<string | null>(null)
+  const [showOnTrack, setShowOnTrack] = useState<boolean | null>(null)
+  const [showQuiet, setShowQuiet] = useState<boolean | null>(null)
+
+  const sortedStatuses = useMemo(() => {
+    const rank = (st: string) =>
+      st === 'overdue' ? 0 : st === 'due' ? 1 : st === 'none' ? 2 : st === 'on_track' ? 3 : st === 'snoozed' ? 4 : 5
+    return [...projectStatuses].sort((a, b) => {
+      const r = rank(a.status) - rank(b.status)
+      if (r !== 0) return r
+      if (a.status === 'overdue') {
+        const lateA = (a.daysSince ?? 0) - a.cadence.intervalDays
+        const lateB = (b.daysSince ?? 0) - b.cadence.intervalDays
+        if (lateB !== lateA) return lateB - lateA
+      }
+      if (a.status === 'on_track') {
+        const nextA = a.cadence.intervalDays - (a.daysSince ?? 0)
+        const nextB = b.cadence.intervalDays - (b.daysSince ?? 0)
+        if (nextA !== nextB) return nextA - nextB
+      }
+      return a.project.name.localeCompare(b.project.name)
+    })
+  }, [projectStatuses])
+
+  const searchedStatuses = useMemo(() => {
+    const q = reminderSearch.trim().toLowerCase()
+    if (!q) return sortedStatuses
+    return sortedStatuses.filter(
+      (ps) =>
+        ps.project.name.toLowerCase().includes(q) ||
+        (ps.project.x_username ?? '').toLowerCase().includes(q),
+    )
+  }, [sortedStatuses, reminderSearch])
+
+  const needsList = searchedStatuses.filter((ps) => ['overdue', 'due', 'none'].includes(ps.status))
+  const onTrackList = searchedStatuses.filter((ps) => ps.status === 'on_track')
+  const quietList = searchedStatuses.filter((ps) => ps.status === 'off' || ps.status === 'snoozed')
+  const filteredList =
+    reminderFilter === 'all'
+      ? searchedStatuses
+      : reminderFilter === 'needs'
+        ? needsList
+        : reminderFilter === 'quiet'
+          ? quietList
+          : searchedStatuses.filter((ps) => ps.status === reminderFilter)
 
   const todayKey = toDateKey(new Date())
 
@@ -608,203 +667,459 @@ export default function HistoryPage() {
             TAB 2: REMINDERS & CADENCE PLANNER
             ═══════════════════════════════════════════════════════════════ */}
         {activeTab === 'reminders' ? (
-          <div className="mt-5 space-y-4">
-            {/* Status overview cards */}
-            <div className="pg-glass rounded-[24px] p-4">
-              <p className="pg-title text-base text-ink">Posting Cadence & Targets</p>
-              <p className="mt-1 text-xs font-semibold text-ink-soft">
-                Choose how often each project posts. When due, post a ready draft or log an external post from Twitter/app.
-              </p>
-              <div className="mt-3 flex gap-2">
-                <div className="flex-1 rounded-[16px] bg-emerald-500/10 p-2.5 text-center">
-                  <p className="text-[10px] font-extrabold tracking-wide text-emerald-800 uppercase">On Track</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-emerald-700">{reminderCounts.onTrack}</p>
-                </div>
-                <div className="flex-1 rounded-[16px] bg-amber-500/10 p-2.5 text-center">
-                  <p className="text-[10px] font-extrabold tracking-wide text-amber-800 uppercase">Due Today</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-amber-700">{reminderCounts.due}</p>
-                </div>
-                <div className="flex-1 rounded-[16px] bg-rose-500/10 p-2.5 text-center">
-                  <p className="text-[10px] font-extrabold tracking-wide text-rose-800 uppercase">Overdue</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-rose-700">{reminderCounts.overdue}</p>
-                </div>
+          <div className="mt-4 space-y-3">
+            {/* Sticky summary + filters: answer "who is due" without scrolling */}
+            <div className="pg-glass sticky top-3 z-20 rounded-[24px] p-3 shadow-sm">
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { key: 'needs' as ReminderFilter, label: 'Due now', value: reminderCounts.due + reminderCounts.overdue, tone: 'bg-amber-500/15 text-amber-800' },
+                  { key: 'overdue' as ReminderFilter, label: 'Overdue', value: reminderCounts.overdue, tone: 'bg-rose-500/15 text-rose-700' },
+                  { key: 'on_track' as ReminderFilter, label: 'On track', value: reminderCounts.onTrack, tone: 'bg-emerald-500/15 text-emerald-700' },
+                  { key: 'quiet' as ReminderFilter, label: 'Off / snooze', value: reminderCounts.off + reminderCounts.snoozed, tone: 'bg-white/60 text-ink-soft' },
+                ].map((tile) => (
+                  <button
+                    key={tile.key}
+                    type="button"
+                    onClick={() => setReminderFilter(tile.key)}
+                    aria-pressed={reminderFilter === tile.key}
+                    className={cn(
+                      'rounded-[16px] px-1 py-2 text-center transition active:scale-95',
+                      tile.tone,
+                      reminderFilter === tile.key ? 'ring-2 ring-ink/70' : 'ring-1 ring-transparent',
+                    )}
+                  >
+                    <span className="block text-lg leading-none font-extrabold">{tile.value}</span>
+                    <span className="mt-1 block text-[9px] font-extrabold tracking-wide whitespace-nowrap uppercase">{tile.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="-mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [mask-image:linear-gradient(to_right,black_93%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {[
+                  { key: 'needs' as ReminderFilter, label: `Needs post (${reminderCounts.needs})` },
+                  { key: 'all' as ReminderFilter, label: `All (${reminderCounts.total})` },
+                  { key: 'due' as ReminderFilter, label: `Due (${reminderCounts.due})` },
+                  { key: 'overdue' as ReminderFilter, label: `Overdue (${reminderCounts.overdue})` },
+                  { key: 'on_track' as ReminderFilter, label: `On track (${reminderCounts.onTrack})` },
+                  { key: 'off' as ReminderFilter, label: `Off (${reminderCounts.off})` },
+                  { key: 'snoozed' as ReminderFilter, label: `Snoozed (${reminderCounts.snoozed})` },
+                ].map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => setReminderFilter(chip.key)}
+                    aria-pressed={reminderFilter === chip.key}
+                    className={cn(
+                      'shrink-0 rounded-full px-3 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95',
+                      reminderFilter === chip.key ? 'bg-ink text-white shadow-sm' : 'bg-white/60 text-ink-soft hover:text-ink',
+                    )}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative mt-2">
+                <svg className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-soft" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  value={reminderSearch}
+                  onChange={(e) => setReminderSearch(e.target.value)}
+                  placeholder="Search project or @handle"
+                  className="w-full rounded-full bg-white/70 py-2 pr-3 pl-9 text-xs font-bold text-ink outline-none placeholder:text-ink-soft/70 focus:ring-2 focus:ring-ink/20"
+                />
               </div>
             </div>
 
-            {/* List of Projects with Cadence Knobs & Ready Posts / External Log Options */}
-            <div className="space-y-3">
-              {projectStatuses.map(({ project, cadence, status, statusLabel, readyPosts, latestInfo }) => {
-                const badgeColor =
-                  status === 'on_track'
-                    ? 'bg-emerald-500/15 text-emerald-700'
+            {(() => {
+              const renderRow = (ps: (typeof sortedStatuses)[number]) => {
+                const { project, cadence, status, readyPosts, latestInfo } = ps
+                const remindersOn = isCadenceEnabled(cadence)
+                const expanded = expandedProject === project.id
+                const late = (ps.daysSince ?? 0) - cadence.intervalDays
+                const nextIn = cadence.intervalDays - (ps.daysSince ?? 0)
+                const snoozeDate = cadence.snoozeUntil
+                  ? new Date(cadence.snoozeUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+                  : null
+                const pill =
+                  status === 'overdue'
+                    ? { text: `Overdue ${late}d`, tone: 'bg-rose-500/15 text-rose-700' }
                     : status === 'due'
-                      ? 'bg-amber-500/15 text-amber-700'
-                      : status === 'overdue'
-                        ? 'bg-rose-500/15 text-rose-700'
-                        : 'bg-white/60 text-ink-soft'
-
+                      ? { text: 'Due today', tone: 'bg-amber-500/20 text-amber-800' }
+                      : status === 'none'
+                        ? { text: 'No posts yet', tone: 'bg-amber-500/15 text-amber-800' }
+                        : status === 'on_track'
+                          ? { text: nextIn === 1 ? 'Due tomorrow' : `On track · ${nextIn}d`, tone: 'bg-emerald-500/15 text-emerald-700' }
+                          : status === 'snoozed'
+                            ? { text: `Snoozed to ${snoozeDate}`, tone: 'bg-white/70 text-ink-soft' }
+                            : { text: 'Off', tone: 'bg-white/70 text-ink-soft' }
+                const lastText = latestInfo ? `Last ${timeAgo(latestInfo.iso)}` : 'Never posted'
+                const nextText =
+                  status === 'overdue' || status === 'due'
+                    ? 'Post today'
+                    : status === 'none'
+                      ? 'First post pending'
+                      : status === 'on_track'
+                        ? nextIn === 1
+                          ? 'Next due tomorrow'
+                          : `Next due in ${nextIn}d`
+                        : status === 'snoozed'
+                          ? `Back ${snoozeDate}`
+                          : 'Reminders off'
                 const isLoggedToday = latestInfo?.isManual && latestInfo?.dateKey === todayKey
 
                 return (
-                  <div key={project.id} className="pg-glass rounded-[24px] p-4">
-                    <div className="flex items-center gap-3">
+                  <div key={project.id} className={cn('pg-glass rounded-[22px] p-3', (status === 'off' || status === 'snoozed') && 'opacity-80')}>
+                    <div className="flex items-center gap-2.5">
                       <ProjectLogo r2Key={project.logo?.r2_key} name={project.name} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-extrabold text-ink">{project.name}</p>
+                        <p className="truncate text-sm leading-tight font-extrabold text-ink">{project.name}</p>
                         <p className="truncate text-[11px] font-bold text-ink-soft">
                           {project.x_username ? `@${project.x_username}` : 'No handle set'}
                         </p>
                       </div>
-                      <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize', badgeColor)}>
-                        {status === 'on_track' ? 'On track' : status === 'due' ? 'Due today' : status === 'overdue' ? 'Overdue' : 'New'}
+                      <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap', pill.tone)}>
+                        {pill.text}
                       </span>
                     </div>
 
-                    <p className="mt-2 text-xs font-semibold text-ink-soft">
-                      {statusLabel}
+                    <p className="mt-2 truncate text-[11px] font-bold text-ink-soft">
+                      {lastText} · {readyPosts.length} ready draft{readyPosts.length === 1 ? '' : 's'} · {nextText} · every {cadence.intervalDays}d
                     </p>
 
-                    {/* Cadence interval buttons */}
-                    <div className="mt-3">
-                      <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">
-                        Post frequency:
-                      </p>
-                      <div className="mt-1.5 flex gap-1.5">
-                        {[1, 2, 3, 5, 7].map((days) => (
-                          <button
-                            key={days}
-                            type="button"
-                            onClick={() => updateCadence(project.id, { intervalDays: days })}
-                            className={cn(
-                              'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95',
-                              cadence.intervalDays === days
-                                ? 'bg-ink text-white shadow-sm'
-                                : 'bg-white/50 text-ink-soft hover:text-ink',
-                            )}
-                          >
-                            {days === 1 ? '1d' : `${days}d`}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="mt-2.5 flex gap-1.5">
+                      {readyPosts.length > 0 ? (
+                        <Link
+                          to={`/posts/${readyPosts[0].id}`}
+                          className="flex-1 rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
+                        >
+                          Post ready draft
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/projects/${project.id}`}
+                          className="flex-1 rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
+                        >
+                          Open project
+                        </Link>
+                      )}
+                      {(status === 'due' || status === 'overdue' || status === 'none') && !isLoggedToday ? (
+                        <button
+                          type="button"
+                          onClick={() => logManualPost(project.id, todayKey)}
+                          className="flex-1 rounded-[12px] bg-emerald-600/15 py-2 text-center text-xs font-extrabold text-emerald-800 transition active:scale-95"
+                        >
+                          Mark posted
+                        </button>
+                      ) : readyPosts.length > 0 ? (
+                        <Link
+                          to={`/projects/${project.id}`}
+                          className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
+                        >
+                          Open project
+                        </Link>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-label={`Reminder settings for ${project.name}`}
+                        onClick={() => setExpandedProject(expanded ? null : project.id)}
+                        className={cn(
+                          'flex w-10 shrink-0 items-center justify-center rounded-[12px] transition active:scale-95',
+                          expanded ? 'bg-ink text-white' : 'bg-white/60 text-ink',
+                        )}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={cn('transition-transform', expanded && 'rotate-180')}>
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
                     </div>
 
-                    {/* ── Manual / External Post Logger: Mentally log that you posted from X or another app ── */}
-                    <div className="mt-3.5 rounded-[18px] bg-white/45 p-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10.5px] font-extrabold tracking-wide text-ink-soft uppercase">
-                          Posted outside PostGen?
-                        </span>
-                        {latestInfo?.isManual && latestInfo.manualId ? (
+                    {expanded ? (
+                      <div className="mt-3 space-y-3 border-t border-ink/8 pt-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-extrabold text-ink">Reminders {remindersOn ? 'on' : 'off'}</p>
+                            <p className="text-[11px] font-semibold text-ink-soft">
+                              {remindersOn ? 'Due status and badge count are active.' : 'No due status, no badge count.'}
+                            </p>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => removeManualPost(latestInfo.manualId!)}
-                            className="text-[10px] font-extrabold text-rose-700 hover:underline"
+                            role="switch"
+                            aria-checked={remindersOn}
+                            aria-label={`Reminders for ${project.name}`}
+                            onClick={() =>
+                              updateCadence(project.id, {
+                                enabled: !remindersOn,
+                                snoozeUntil: remindersOn ? cadence.snoozeUntil : null,
+                              })
+                            }
+                            className={cn('relative h-8 w-14 shrink-0 rounded-full transition active:scale-95', remindersOn ? 'bg-ink' : 'bg-ink-soft/30')}
                           >
-                            Undo external log
+                            <span className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all', remindersOn ? 'left-7' : 'left-1')} />
+                            <span className={cn('absolute inset-y-0 flex items-center text-[9px] font-extrabold', remindersOn ? 'left-2 text-white' : 'right-1.5 text-ink-soft')}>
+                              {remindersOn ? 'ON' : 'OFF'}
+                            </span>
                           </button>
+                        </div>
+
+                        <div>
+                          <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Post every</p>
+                          <div className="mt-1.5 flex gap-1.5">
+                            {[1, 2, 3, 5, 7].map((days) => (
+                              <button
+                                key={days}
+                                type="button"
+                                disabled={!remindersOn}
+                                onClick={() => updateCadence(project.id, { intervalDays: days })}
+                                className={cn(
+                                  'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
+                                  cadence.intervalDays === days ? 'bg-ink text-white shadow-sm' : 'bg-white/50 text-ink-soft hover:text-ink',
+                                )}
+                              >
+                                {days}d
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Target days</p>
+                          <div className="mt-1.5 flex gap-1.5">
+                            {DAY_LABELS.map((label, dayIdx) => {
+                              const active = (cadence.targetDays ?? [1, 3, 5]).includes(dayIdx)
+                              return (
+                                <button
+                                  key={dayIdx}
+                                  type="button"
+                                  disabled={!remindersOn}
+                                  aria-label={WEEKDAYS[dayIdx]}
+                                  aria-pressed={active}
+                                  onClick={() => {
+                                    const current = cadence.targetDays ?? [1, 3, 5]
+                                    const next = active ? current.filter((d) => d !== dayIdx) : [...current, dayIdx].sort()
+                                    updateCadence(project.id, { targetDays: next })
+                                  }}
+                                  className={cn(
+                                    'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
+                                    active ? 'bg-ink text-white shadow-sm' : 'bg-white/50 text-ink-soft hover:text-ink',
+                                  )}
+                                >
+                                  {label}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+
+                        {remindersOn ? (
+                          status === 'snoozed' ? (
+                            <button
+                              type="button"
+                              onClick={() => updateCadence(project.id, { snoozeUntil: null })}
+                              className="w-full rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
+                            >
+                              End snooze now
+                            </button>
+                          ) : (
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 86400000).toISOString() })}
+                                className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
+                              >
+                                Snooze 1 day
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 7 * 86400000).toISOString() })}
+                                className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
+                              >
+                                Snooze 1 week
+                              </button>
+                            </div>
+                          )
+                        ) : null}
+
+                        <div className="rounded-[16px] bg-white/45 p-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-extrabold tracking-wide text-ink-soft uppercase">Posted outside PostGen?</span>
+                            {latestInfo?.isManual && latestInfo.manualId ? (
+                              <button type="button" onClick={() => removeManualPost(latestInfo.manualId!)} className="text-[10px] font-extrabold text-rose-700 hover:underline">
+                                Undo log
+                              </button>
+                            ) : null}
+                          </div>
+                          {isLoggedToday ? (
+                            <p className="mt-2 rounded-[12px] bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                              Logged as posted today
+                            </p>
+                          ) : (
+                            <div className="mt-2 flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => logManualPost(project.id, todayKey)}
+                                className="flex-1 rounded-[12px] bg-emerald-600/15 py-1.5 text-center text-xs font-extrabold text-emerald-800 transition active:scale-95"
+                              >
+                                Mark posted today
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCustomDateOpen(customDateOpen === project.id ? null : project.id)}
+                                className="rounded-[12px] bg-white/70 px-2.5 py-1.5 text-xs font-extrabold text-ink transition active:scale-95"
+                              >
+                                {customDateOpen === project.id ? 'Cancel' : 'Other date'}
+                              </button>
+                            </div>
+                          )}
+                          {customDateOpen === project.id ? (
+                            <div className="mt-2 flex items-center gap-1.5">
+                              <input
+                                type="date"
+                                max={todayKey}
+                                value={customDateValue}
+                                onChange={(e) => setCustomDateValue(e.target.value)}
+                                className="min-w-0 flex-1 rounded-[10px] bg-white px-2 py-1 text-xs font-bold text-ink outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  logManualPost(project.id, customDateValue)
+                                  setCustomDateOpen(null)
+                                }}
+                                className="rounded-[10px] bg-ink px-3 py-1 text-xs font-extrabold text-white active:scale-95"
+                              >
+                                Confirm
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {readyPosts.length > 0 ? (
+                          <div>
+                            <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">
+                              Ready drafts ({readyPosts.length})
+                            </p>
+                            <div className="mt-1.5 space-y-1.5">
+                              {readyPosts.slice(0, 2).map((rp) => (
+                                <Link
+                                  key={rp.id}
+                                  to={`/posts/${rp.id}`}
+                                  className="flex items-center justify-between gap-2 rounded-[14px] bg-white/60 px-3 py-2 text-xs font-bold text-ink transition active:scale-[0.99]"
+                                >
+                                  <span className="min-w-0 flex-1 truncate">{rp.title || 'Untitled post'}</span>
+                                  <span className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-[10px] font-extrabold text-white">Post on X</span>
+                                </Link>
+                              ))}
+                            </div>
+                          </div>
                         ) : null}
                       </div>
+                    ) : null}
+                  </div>
+                )
+              }
 
-                      {isLoggedToday ? (
-                        <div className="mt-2 flex items-center justify-between rounded-[12px] bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
-                          <span>✓ Logged as posted today</span>
-                          <span className="text-[10px] text-emerald-700">Resets at 0:00 UTC</span>
+              const sectionHeader = (title: string, count: number, open: boolean, onToggle: () => void) => (
+                <button
+                  type="button"
+                  onClick={onToggle}
+                  aria-expanded={open}
+                  className="flex w-full items-center justify-between px-1 pt-2 pb-1 text-left active:scale-[0.99]"
+                >
+                  <span className="text-[11px] font-extrabold tracking-wider text-ink-soft uppercase">
+                    {title} · {count}
+                  </span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={cn('text-ink-soft transition-transform', open && 'rotate-180')}>
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+              )
+
+              if (reminderSearch.trim() && searchedStatuses.length === 0) {
+                return (
+                  <div className="pg-glass rounded-[24px] p-6 text-center">
+                    <p className="pg-title text-base text-ink">No project found</p>
+                    <p className="mt-1 text-xs font-semibold text-ink-soft">Try another name or handle.</p>
+                    <button type="button" onClick={() => setReminderSearch('')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
+                      Clear search
+                    </button>
+                  </div>
+                )
+              }
+
+              if (reminderFilter === 'needs' || reminderFilter === 'all') {
+                return (
+                  <div className="space-y-2">
+                    {needsList.length > 0 ? (
+                      <>
+                        <p className="px-1 pt-1 text-[11px] font-extrabold tracking-wider text-rose-700 uppercase">
+                          Needs post now · {needsList.length}
+                        </p>
+                        {needsList.map(renderRow)}
+                      </>
+                    ) : (
+                      <div className="pg-glass rounded-[24px] p-6 text-center">
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700">
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
                         </div>
-                      ) : (
-                        <div className="mt-2 flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => logManualPost(project.id, todayKey)}
-                            className="flex-1 rounded-[12px] bg-emerald-600/15 py-1.5 text-center text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-600/25 active:scale-95"
-                          >
-                            ✓ Mark posted today
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setCustomDateOpen(customDateOpen === project.id ? null : project.id)}
-                            className="rounded-[12px] bg-white/70 px-2.5 py-1.5 text-xs font-extrabold text-ink transition hover:bg-white active:scale-95"
-                          >
-                            {customDateOpen === project.id ? 'Cancel' : 'Other date…'}
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Custom date picker popdown */}
-                      {customDateOpen === project.id ? (
-                        <div className="mt-2 flex items-center gap-1.5 pt-1">
-                          <input
-                            type="date"
-                            max={todayKey}
-                            value={customDateValue}
-                            onChange={(e) => setCustomDateValue(e.target.value)}
-                            className="min-w-0 flex-1 rounded-[10px] bg-white px-2 py-1 text-xs font-bold text-ink outline-none"
-                          />
+                        <p className="pg-title mt-3 text-lg text-ink">All clear</p>
+                        <p className="mx-auto mt-1 max-w-[250px] text-xs font-semibold text-ink-soft">
+                          Nothing is due right now. Every project is on track, off, or snoozed.
+                        </p>
+                        {onTrackList.length > 0 ? (
                           <button
                             type="button"
                             onClick={() => {
-                              logManualPost(project.id, customDateValue)
-                              setCustomDateOpen(null)
+                              setReminderFilter('on_track')
                             }}
-                            className="rounded-[10px] bg-ink px-3 py-1 text-xs font-extrabold text-white active:scale-95"
+                            className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95"
                           >
-                            Confirm
+                            View on track ({onTrackList.length})
                           </button>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Ready Posts to Post */}
-                    <div className="mt-3.5 border-t border-ink/8 pt-3">
-                      <div className="flex items-center justify-between">
-                        <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">
-                          Ready to post ({readyPosts.length}):
-                        </p>
-                        <Link
-                          to={`/projects/${project.id}`}
-                          className="text-[11px] font-extrabold text-ink hover:underline"
-                        >
-                          All project posts →
-                        </Link>
+                        ) : null}
                       </div>
+                    )}
 
-                      {readyPosts.length > 0 ? (
-                        <div className="mt-2 space-y-1.5">
-                          {readyPosts.slice(0, 2).map((rp) => (
-                            <Link
-                              key={rp.id}
-                              to={`/posts/${rp.id}`}
-                              className="flex items-center justify-between gap-2 rounded-[16px] bg-white/60 px-3 py-2 text-xs font-bold text-ink transition hover:bg-white active:scale-[0.99]"
-                            >
-                              <span className="min-w-0 flex-1 truncate">
-                                {rp.title || 'Untitled post'}
-                              </span>
-                              <span className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-[10px] font-extrabold text-white shadow-xs">
-                                Post on X →
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="mt-2 flex items-center justify-between rounded-[14px] bg-white/40 px-3 py-2">
-                          <span className="text-xs font-semibold text-ink-soft">
-                            No unposted drafts in project
-                          </span>
-                          <Link
-                            to={`/projects/${project.id}`}
-                            className="text-xs font-extrabold text-ink hover:underline"
-                          >
-                            Open project →
-                          </Link>
-                        </div>
-                      )}
-                    </div>
+                    {onTrackList.length > 0 ? (
+                      <>
+                        {sectionHeader('On track', onTrackList.length, showOnTrack ?? reminderFilter === 'all', () => setShowOnTrack(!(showOnTrack ?? reminderFilter === 'all')))}
+                        {(showOnTrack ?? reminderFilter === 'all') ? onTrackList.map(renderRow) : null}
+                      </>
+                    ) : null}
+
+                    {quietList.length > 0 ? (
+                      <>
+                        {sectionHeader('Off and snoozed', quietList.length, showQuiet ?? false, () => setShowQuiet(!(showQuiet ?? false)))}
+                        {showQuiet ? quietList.map(renderRow) : null}
+                      </>
+                    ) : null}
                   </div>
                 )
-              })}
-            </div>
+              }
+
+              if (filteredList.length === 0) {
+                return (
+                  <div className="pg-glass rounded-[24px] p-6 text-center">
+                    <p className="pg-title text-base text-ink">Nothing here</p>
+                    <p className="mt-1 text-xs font-semibold text-ink-soft">No projects match this filter right now.</p>
+                    <button type="button" onClick={() => setReminderFilter('needs')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
+                      Back to due now
+                    </button>
+                  </div>
+                )
+              }
+
+              return <div className="space-y-2">{filteredList.map(renderRow)}</div>
+            })()}
           </div>
         ) : null}
+
 
         {/* ═══════════════════════════════════════════════════════════════
             TAB 3: PUBLISHED HISTORY

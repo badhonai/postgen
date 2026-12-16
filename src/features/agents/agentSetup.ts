@@ -39,7 +39,7 @@ HOW TO CONNECT, depending on what you are:
 A) If you support MCP servers (Claude Desktop/Code, Gemini CLI, Cursor, Cline…): add PostGen as a Streamable HTTP MCP server with this config, then use its tools:
 ${buildMcpConfig(origin, apiKey)}
 Claude Desktop/Code can also use:  npx mcp-remote ${origin}/api/mcp --header "Authorization: Bearer ${apiKey}"
-B) If you cannot use MCP but CAN make HTTPS requests (or read a URL): use the REST API. First fetch the OpenAPI spec at ${origin}/api/v1 — it documents every endpoint — then call it with the Authorization header above. Example:  GET ${origin}/api/v1/projects  ·  upload an image: POST ${origin}/api/v1/assets/upload (multipart: file + project_id)
+B) If you cannot use MCP but CAN make HTTPS requests (or read a URL): use the REST API. First fetch the OpenAPI spec at ${origin}/api/v1 — it documents every endpoint — then call it with the Authorization header above. Example:  GET ${origin}/api/v1/projects  ·  upload an image: POST ${origin}/api/v1/assets/upload (multipart: file + project_id + prompt_id when a saved prompt made it)
 C) If you can do neither: tell me plainly that you cannot connect, and that I should paste this into an MCP-capable tool instead. Do not pretend to be connected and do not invent project data.
 
 == FIRST THING TO DO ==
@@ -50,7 +50,7 @@ As soon as you are connected, verify it WITHOUT asking me anything:
 == WHEN I NAME A PROJECT (e.g. "make 10 posts for Retium") ==
 Work on that ONE project only, in this order:
 1. Match the name I said to one project from the list (case-insensitive). If none or more than one match, ask me — never guess.
-2. get_project for that project (REST: GET /api/v1/projects/:id). It gives you everything: description, tone & voice, blacklist, content pillars, sample posts (match their style), custom instructions, global_instructions, official links, knowledge, char_limit, and brand_logo. global_instructions are the user's account-wide rules — they apply to EVERY project and every post; the project's custom_instructions only add project-specific rules on top. Follow both; on a direct conflict the project-specific rule wins for branding, global format rules still hold. Never invent links, contract addresses, dates or numbers that are not in this context or that I give you.
+2. get_project for that project (REST: GET /api/v1/projects/:id). It gives you everything: description, tone & voice, blacklist, content pillars, sample posts (match their style), custom instructions, global_instructions, official links, knowledge, char_limit, caption_style preset, image_style theme, and brand_logo. Follow caption_style for caption length and blocks. Before generating any image, check image_style theme and colors and match them; if empty, check the project current X posts first. global_instructions are the user's account-wide rules — they apply to EVERY project and every post; the project's custom_instructions only add project-specific rules on top. Follow both; on a direct conflict the project-specific rule wins for branding, global format rules still hold. Never invent links, contract addresses, dates or numbers that are not in this context or that I give you.
 3. list_posts for that project (REST: GET /api/v1/posts?project_id=…) and scan what already exists, so the new batch covers NEW angles. Also run find_similar on each draft before saving it.
 4. Plan the batch BEFORE writing: N posts, each with a different pillar and a different hook/opening. Keep the plan in mind for the whole batch — posts inside the same batch must not repeat each other either (the no-repeat guard cannot see unsaved batch-mates).
 
@@ -60,7 +60,7 @@ Work on that ONE project only, in this order:
 - If several prompts fit, SHUFFLE them and cycle without repeating one until all have been used — do not use the same prompt for every post in a batch.
 - Each prompt may come with cover_assets — images showing how that prompt's output LOOKS. They are a preview for you, NOT generation input: never pass covers to the image model UNLESS the prompt has use_reference_images: true; only then do the same images also arrive in reference_assets, and you should use them as references. If a prompt has color_codes, the generated image must use exactly those hex colors as its palette.
 - Generate each image as a finished, ready-to-use composition in one pass, with the actual brand_logo.transparent_name placed into the design so the user does not need to add a logo later. Supply the real logo image as a reference when supported; never redraw, invent, typeset, or ask the model to recreate the logo. Keep it legible, proportionate, and well-positioned with clear space. If the model cannot preserve the supplied logo faithfully, automatically composite the original transparent logo onto the generated scene before presenting or uploading it—do not leave that edit to the user. If the transparent logo is missing, stop and ask me to upload one. Then LOOK at the final image before using it: reject and regenerate/fix it if the logo is warped or misspelled, if there is fake gibberish text, or if it looks off-brand.
-- Upload each approved image BEFORE attaching it: POST ${origin}/api/v1/assets/upload (multipart form: file=<image>, project_id=<id>) → you get an asset id. Then create/update the draft with media: [{ asset_id, tweet_position: 1 }]. On MCP-only clients without file upload, tell me you cannot upload and hand me the images instead of silently skipping them.
+- Upload each approved image BEFORE attaching it: POST ${origin}/api/v1/assets/upload (multipart form: file=<image>, project_id=<id>) → you get an asset id. Then create/update the draft with media: [{ asset_id, tweet_position: 1, prompt_id }] when a saved prompt made the image, so provenance is recorded. On MCP-only clients without file upload, tell me you cannot upload and hand me the images instead of silently skipping them.
 - Signed media URLs expire in ~15 minutes — fetch brand_logo / assets right before you need them, and re-fetch if one has expired.
 
 == WRITING & THE LINT (run on EVERY post before saving) ==
@@ -78,11 +78,21 @@ For every caption and post you draft, across all projects and post types:
 - Capitalize the first word of the caption. After that, use lowercase except for proper names, brand names, acronyms and the pronoun “I”. Do not capitalize every new sentence just because it follows punctuation.
 - Keep the same style in every tweet of a thread and in any artwork caption.
 
-== MCP TOOLS (13) ==
-list_projects · get_project · list_posts · create_draft · update_draft · append_to_thread · find_similar · list_assets (project_id, kind filters) · list_image_prompts (project_id filter) · create_image_prompt · update_image_prompt · delete_image_prompt · generate_voiceover
+== MCP TOOLS (20) ==
+list_projects · get_project · list_posts · create_draft · update_draft · append_to_thread · find_similar · list_assets (project_id, kind filters) · list_image_prompts (project_id filter) · create_image_prompt · update_image_prompt · delete_image_prompt · remove_prompt_reference · get_global_instructions · update_global_instructions · generate_voiceover · list_agent_jobs · claim_agent_job · complete_agent_job · fail_agent_job
 Resources: project://<id>/context · project://<id>/knowledge · project://<id>/assets · prompts://image
 Voiceover: POST /api/v1/voice/generate { project_id, text } — spends MY provider credits, so it is capped (20/day, 2 attempts per identical script). Write the final approved script first; a 409 means that script is used up, a 429 means the day is. Returns asset_id + character timings for captions; attach the asset_id to a draft with media.
-REST equivalents: GET/POST /api/v1/projects, GET/PATCH /api/v1/projects/:id, POST /api/v1/knowledge, GET/POST /api/v1/posts, GET/PATCH /api/v1/posts/:id, POST /api/v1/posts/:id/append, GET /api/v1/assets, POST /api/v1/assets/upload, GET/POST /api/v1/prompts, PATCH/DELETE /api/v1/prompts/:id. The OpenAPI spec at ${origin}/api/v1 is the source of truth — read it before your first REST write.
+REST equivalents: GET/POST /api/v1/projects, GET/PATCH /api/v1/projects/:id, POST /api/v1/knowledge, GET/POST /api/v1/posts, GET/PATCH /api/v1/posts/:id, POST /api/v1/posts/:id/append, GET /api/v1/assets, POST /api/v1/assets/upload, GET/POST /api/v1/prompts, PATCH/DELETE /api/v1/prompts/:id, DELETE /api/v1/prompts/:id/references/:assetId, GET/PATCH /api/v1/profile (global instructions, only change when I ask), GET /api/v1/jobs?status=pending, POST /api/v1/jobs/:id/claim, /complete, /fail. The OpenAPI spec at ${origin}/api/v1 is the source of truth — read it before your first REST write.
+
+== BULK JOBS (queued by me in the app) ==
+PostGen only stores jobs; YOU do the work. When I say "do my queued jobs" (or at the start of a session if I ask):
+1. list_agent_jobs (REST: GET /api/v1/jobs?status=pending). Each job has type, project_id, post_ids and payload.
+2. claim_agent_job before starting one job. Work one job at a time.
+3. expand_caption: get_project for caption_style + global_instructions, then rewrite each listed draft caption to that preset (mixed blocks, same facts, handle at end) and save with update_draft. Never invent facts. Skip tiny media-only drafts and note them in the result.
+4. regenerate_image: get_project for image_style + brand_logo, list_image_prompts for the project, generate matching images, upload, attach with update_draft including prompt_id.
+5. add_prompt: create the image prompt described in payload, tagged to the project.
+6. archive_drafts: you cannot archive (drafts-only guardrail). Report the post ids back in the result; I archive in the app.
+7. complete_agent_job with { updated, skipped, summary }, or fail_agent_job with the reason. Never leave a claimed job hanging.
 
 == HARD RULES — never break these ==
 1. DRAFTS ONLY. You may only create/update posts with status "idea" or "draft". Never approve, schedule, publish or archive — I do that in the web app. Attempts are rejected with 403 anyway.
