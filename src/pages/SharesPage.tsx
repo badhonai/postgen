@@ -247,9 +247,10 @@ function CollaboratorAvatar({
 }
 
 /**
- * Rich Interactive Card for Shared Post / Prompt / Project
+ * Compact shared item row: 40px thumb, one-line title, type + date.
+ * Tap to expand details and actions. No massive block by default.
  */
-function ShareBubbleCard({
+export function ShareBubbleCard({
   share,
   isMe,
   destinationProjectId,
@@ -278,228 +279,109 @@ function ShareBubbleCard({
   myEmail: string
   onToggleReaction: (emoji: string) => void
   onReply: () => void
-  /** True when this item was imported before: accepting overwrites that copy. */
   willUpdate?: boolean
 }) {
-  const [showToolbar, setShowToolbar] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [showReactions, setShowReactions] = useState(false)
   const isPending = share.status === 'pending'
   const postPayload = share.item_type === 'post' ? (share.payload as unknown as SharePostPayload) : null
   const promptPayload = share.item_type === 'prompt' ? (share.payload as unknown as SharePromptPayload) : null
+  const projectPayload = share.item_type === 'project' ? (share.payload as unknown as ShareProjectPayload) : null
+  const title = share.title || `Untitled ${SHARE_ITEM_LABEL[share.item_type].toLowerCase()}`
+  const detail = postPayload?.tweets?.[0] || promptPayload?.prompt || excerpt(share)
+  const link = share.status === 'accepted' ? openLink(share) : null
+  const thumbLabel = share.item_type === 'project'
+    ? (projectPayload?.project?.name || title).trim()[0]?.toUpperCase() || 'P'
+    : ITEM_ICON[share.item_type]
 
   return (
-    <div
-      className="group relative my-1"
-      onMouseEnter={() => setShowToolbar(true)}
-      onMouseLeave={() => setShowToolbar(false)}
-      onClick={() => setShowToolbar((v) => !v)}
-    >
-      {/* Floating Toolbar on Hover */}
-      {showToolbar ? (
-        <div
-          className={cn(
-            'pg-chat-popover mb-1 flex w-fit items-center gap-0.5 rounded-full px-1 py-0.5',
-            isMe ? 'ml-auto' : 'mr-auto',
-          )}
+    <div className="group relative my-0.5">
+      <div className={cn('overflow-hidden rounded-2xl border text-left shadow-xs', isMe ? 'pg-chat-mine' : 'pg-chat-theirs')}>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="flex min-h-11 w-full items-center gap-2.5 px-2 py-1.5 text-left active:opacity-90"
         >
-          {REACTION_EMOJIS.slice(0, 5).map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => onToggleReaction(emoji)}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-base transition active:scale-95"
-            >
-              {emoji}
-            </button>
-          ))}
-          <div className="mx-0.5 h-5 w-px bg-ink/10" />
-          <button
-            type="button"
-            onClick={onReply}
-            title="Reply"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-sm text-ink-soft hover:text-ink active:scale-95"
-          >
-            ↩️
-          </button>
-        </div>
-      ) : null}
-
-      <div
-        className={cn(
-          'overflow-hidden rounded-[22px] border text-left shadow-sm transition',
-          isMe ? 'pg-chat-mine' : 'pg-chat-theirs',
-        )}
-      >
-        {/* Card Header Tag */}
-        <div
-          className={cn(
-            'flex items-center justify-between border-b px-4 py-2.5',
-            isMe ? 'border-white/15 bg-white/10' : 'pg-chat-divider bg-black/[0.02] dark:bg-white/[0.03]',
-          )}
-        >
-          <div className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                'text-[11px] font-black tracking-wider uppercase',
-                isMe ? 'text-white/90' : 'text-ink-soft',
-              )}
-            >
-              Shared {SHARE_ITEM_LABEL[share.item_type]}
-            </span>
-          </div>
-
-          <span
-            className={cn(
-              'rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide',
-              share.status === 'accepted' ? 'pg-chat-pill-green' : share.status === 'declined' ? 'pg-chat-pill-rose' : 'pg-chat-pill-amber',
-            )}
-          >
-            {share.status}
+          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-black', isMe ? 'bg-white/15 text-white' : 'pg-chat-soft text-ink')}>
+            {thumbLabel}
           </span>
-        </div>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] leading-tight font-extrabold">{title}</span>
+            <span className={cn('mt-0.5 block truncate text-[11px] leading-tight font-semibold', isMe ? 'text-white/75' : 'text-ink-soft')}>
+              {SHARE_ITEM_LABEL[share.item_type]} · {share.status} · {formatDayHeader(share.created_at)} {formatMessageTime(share.created_at)}
+            </span>
+          </span>
+          <span aria-hidden className={cn('shrink-0 text-xs transition-transform', expanded && 'rotate-180', isMe ? 'text-white/70' : 'text-ink-soft')}>▾</span>
+        </button>
 
-        {/* Card Content Body */}
-        <div className="p-4 space-y-2.5">
-          {share.message ? (
-            <p
-              className={cn(
-                'text-xs font-semibold leading-relaxed italic border-l-2 pl-2.5 my-1',
-                isMe ? 'border-white/40 text-white/90' : 'border-current text-ink',
-              )}
-            >
-              "{share.message}"
-            </p>
-          ) : null}
+        {expanded ? (
+          <div className={cn('space-y-2 border-t px-3 py-2', isMe ? 'border-white/15' : 'pg-chat-divider')}>
+            {share.message ? (
+              <p className={cn('text-xs leading-snug font-semibold italic', isMe ? 'text-white/90' : 'text-ink')}>“{share.message}”</p>
+            ) : null}
+            {detail ? (
+              <p className={cn('max-h-40 overflow-y-auto text-xs leading-relaxed break-words whitespace-pre-wrap', isMe ? 'text-white/85' : 'text-ink-soft')}>{detail}</p>
+            ) : null}
+            {postPayload?.tweets && postPayload.tweets.length > 1 ? (
+              <p className={cn('text-[11px] font-bold', isMe ? 'text-white/70' : 'text-ink-soft')}>+{postPayload.tweets.length - 1} more in thread</p>
+            ) : null}
 
-          <div>
-            <h4 className="text-sm font-black leading-snug break-words">{share.title || `Untitled ${SHARE_ITEM_LABEL[share.item_type].toLowerCase()}`}</h4>
-            {!postPayload?.tweets?.length && !promptPayload?.prompt ? (
-              <p className={cn('mt-1 text-xs leading-relaxed', isMe ? 'text-white/80' : 'text-ink-soft')}>{excerpt(share)}</p>
+            {!isMe && isPending ? (
+              <div className="space-y-2">
+                {share.item_type === 'post' ? (
+                  <Select value={destinationProjectId ?? ''} onChange={(e) => onDestinationChange(e.target.value)} className="min-h-11 w-full text-xs font-bold" aria-label="Destination project">
+                    <option value="">Choose project…</option>
+                    {projects.map((pr) => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
+                  </Select>
+                ) : null}
+                <p className="pg-chat-pill-amber rounded-lg px-2.5 py-1.5 text-[11px] leading-snug font-bold">
+                  {willUpdate ? 'Accepting updates your existing copy. Local edits may be overwritten.' : 'Accepting imports a copy. Re-accepting updates it, no duplicate.'}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!isMe && isPending ? (
+                <>
+                  <Button variant="accent" className="min-h-11 flex-1 px-3 text-xs font-black" disabled={acceptPending} onClick={() => onAccept(share)}>
+                    {acceptPending ? 'Importing…' : willUpdate ? 'Accept & update' : 'Accept & import'}
+                  </Button>
+                  <Button variant="ghost" className="min-h-11 px-3 text-xs font-bold" disabled={respondPending} onClick={() => onDecline(share)}>Decline</Button>
+                </>
+              ) : null}
+              {link ? (
+                <Link to={link} className={cn('inline-flex min-h-11 items-center px-2 text-xs font-extrabold hover:underline', isMe ? 'text-white' : 'pg-chat-accent-text')}>Open →</Link>
+              ) : null}
+              <button type="button" onClick={onReply} className={cn('min-h-11 px-2 text-xs font-bold', isMe ? 'text-white/85' : 'text-ink-soft')}>Reply</button>
+              <button type="button" onClick={() => setShowReactions((v) => !v)} className={cn('min-h-11 px-2 text-xs font-bold', isMe ? 'text-white/85' : 'text-ink-soft')}>React</button>
+            </div>
+            {showReactions ? (
+              <div className="flex flex-wrap gap-0.5">
+                {REACTION_EMOJIS.slice(0, 5).map((emoji) => (
+                  <button key={emoji} type="button" onClick={() => onToggleReaction(emoji)} className="flex h-11 w-11 items-center justify-center rounded-full text-base active:scale-95">{emoji}</button>
+                ))}
+              </div>
             ) : null}
           </div>
-
-          {/* Twitter / Post Preview Box */}
-          {postPayload && postPayload.tweets && postPayload.tweets.length > 0 ? (
-            <div
-              className={cn(
-                'rounded-xl p-3 text-xs',
-                isMe ? 'bg-black/20 text-white ring-1 ring-white/10' : 'pg-chat-soft text-ink',
-              )}
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase opacity-75 mb-1">
-                <span>𝕏 Tweet preview</span>
-                <span>•</span>
-                <span>{postPayload.tweets.length} {postPayload.tweets.length === 1 ? 'tweet' : 'tweets'}</span>
-              </div>
-              <p className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
-                {postPayload.tweets[0]}
-              </p>
-            </div>
-          ) : null}
-
-          {/* Prompt Code snippet */}
-          {promptPayload && promptPayload.prompt ? (
-            <div
-              className={cn(
-                'rounded-xl p-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap',
-                isMe ? 'bg-black/20 text-white/90 ring-1 ring-white/10' : 'pg-chat-soft text-ink',
-              )}
-            >
-              {promptPayload.prompt}
-            </div>
-          ) : null}
-
-          {/* Action Row for Received Pending Shares */}
-          {!isMe && isPending ? (
-            <div className="pg-chat-divider mt-3 space-y-2 border-t pt-3">
-              {share.item_type === 'post' ? (
-                <div>
-                  <label className="block text-[10px] font-extrabold text-ink-soft uppercase tracking-wide mb-1">
-                    Select Destination Project:
-                  </label>
-                  <Select
-                    value={destinationProjectId ?? ''}
-                    onChange={(e) => onDestinationChange(e.target.value)}
-                    className="w-full text-xs py-1.5 font-bold"
-                  >
-                    <option value="">Choose project…</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              ) : null}
-
-              <p className="pg-chat-pill-amber rounded-xl px-3 py-2 text-[11px] leading-relaxed font-bold">
-                {willUpdate
-                  ? 'You imported this before. Accepting updates your existing copy in place, so local edits to that copy may be overwritten.'
-                  : 'If you already have a copy of this, accepting updates it in place instead of making a duplicate.'}
-              </p>
-              <div className="flex gap-2 pt-1">
-                <Button
-                  variant="accent"
-                  className="min-h-11 flex-1 text-xs font-black shadow-sm"
-                  disabled={acceptPending}
-                  onClick={() => onAccept(share)}
-                >
-                  {acceptPending ? 'Importing…' : willUpdate ? '✓ Accept & update copy' : '✓ Accept & Import'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="min-h-11 text-xs font-bold text-ink-soft hover:text-rose-600"
-                  disabled={respondPending}
-                  onClick={() => onDecline(share)}
-                >
-                  Decline
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Open Link for Accepted Shares */}
-          {share.status === 'accepted' && openLink(share) ? (
-            <div className="pg-chat-divider border-t pt-2">
-              <Link
-                to={openLink(share)!}
-                className={cn(
-                  'inline-flex items-center gap-1.5 text-xs font-extrabold transition hover:underline',
-                  isMe ? 'text-white' : 'pg-chat-accent-text',
-                )}
-              >
-                <span>Open in PostGen</span>
-                <span>→</span>
-              </Link>
-            </div>
-          ) : null}
-        </div>
+        ) : !isMe && isPending ? (
+          <div className={cn('flex gap-1.5 border-t px-2 py-1.5', 'pg-chat-divider')}>
+            <Button variant="accent" className="min-h-11 flex-1 px-3 text-xs font-black" disabled={acceptPending} onClick={() => onAccept(share)}>
+              {acceptPending ? 'Importing…' : 'Accept'}
+            </Button>
+            <Button variant="ghost" className="min-h-11 px-3 text-xs font-bold" disabled={respondPending} onClick={() => onDecline(share)}>Decline</Button>
+          </div>
+        ) : null}
       </div>
 
-      <p className={cn('mt-1 px-1 text-[11px] font-bold text-ink-soft', isMe ? 'text-right' : 'text-left')}>
-        {formatDayHeader(share.created_at)} · {formatMessageTime(share.created_at)}
-      </p>
-      {/* Reaction Badges */}
-      {Object.entries(reactions).length > 0 ? (
-        <div className={cn('flex flex-wrap gap-1 mt-1 px-1', isMe ? 'justify-end' : 'justify-start')}>
-          {Object.entries(reactions).map(([emoji, users]) => {
-            if (users.length === 0) return null
-            const hasReacted = users.includes(myEmail)
-            return (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => onToggleReaction(emoji)}
-                className={cn(
-                  'flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-extrabold transition active:scale-95',
-                  hasReacted ? 'pg-chat-mine-soft' : 'pg-chat-chip',
-                )}
-                title={users.join(', ')}
-              >
-                <span>{emoji}</span>
-                <span className="text-[10px]">{users.length}</span>
-              </button>
-            )
-          })}
+      {Object.entries(reactions).some(([, users]) => users.length > 0) ? (
+        <div className={cn('mt-0.5 flex flex-wrap gap-1 px-1', isMe ? 'justify-end' : 'justify-start')}>
+          {Object.entries(reactions).map(([emoji, users]) => users.length === 0 ? null : (
+            <button key={emoji} type="button" onClick={() => onToggleReaction(emoji)} title={users.join(', ')}
+              className={cn('flex min-h-9 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold active:scale-95', users.includes(myEmail) ? 'pg-chat-mine-soft' : 'pg-chat-chip')}>
+              <span>{emoji}</span><span className="text-[10px]">{users.length}</span>
+            </button>
+          ))}
         </div>
       ) : null}
     </div>
@@ -509,7 +391,7 @@ function ShareBubbleCard({
 /**
  * Standard Messenger Chat Bubble (Text, Images, Reactions, Replies)
  */
-function MessengerMessageBubble({
+export function MessengerMessageBubble({
   message,
   isMe,
   isFirstInGroup,
@@ -613,7 +495,7 @@ function MessengerMessageBubble({
       {message.replyTo ? (
         <div
           className={cn(
-            'mb-1 flex max-w-[min(280px,78vw)] items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold opacity-80',
+            'mb-0.5 flex max-w-[min(260px,76vw)] items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-bold opacity-80',
             isMe ? 'pg-chat-mine-soft self-end' : 'pg-chat-soft text-ink self-start',
           )}
         >
@@ -628,25 +510,25 @@ function MessengerMessageBubble({
         <button
           type="button"
           onClick={() => onImageClick(message.imageUrl!)}
-          className="mb-1 block max-w-[min(280px,78vw)] overflow-hidden rounded-2xl shadow-sm transition hover:opacity-95"
+          className="mb-0.5 block max-w-[min(220px,68vw)] overflow-hidden rounded-xl shadow-sm transition hover:opacity-95"
         >
           <img
             src={message.imageUrl}
             alt="chat media"
-            className="h-auto max-h-64 w-full object-cover"
+            className="h-auto max-h-44 w-full object-cover"
           />
         </button>
       ) : null}
 
       {/* Text Bubble or Big Emoji */}
       {isThumbsUpOnly || isEmojiOnly ? (
-        <div className="py-1 px-2 select-none animate-in zoom-in-90 duration-150">
-          <span className="text-4xl filter drop-shadow-sm">{message.text}</span>
+        <div className="px-1 py-0.5 select-none animate-in zoom-in-90 duration-150">
+          <span className="text-3xl filter drop-shadow-sm">{message.text}</span>
         </div>
       ) : message.text ? (
         <div
           className={cn(
-            'max-w-[min(300px,78vw)] px-3.5 py-2 text-sm leading-relaxed font-semibold shadow-xs transition sm:max-w-[340px]',
+            'max-w-[min(280px,76vw)] px-3 py-1.5 text-[13.5px] leading-snug font-semibold shadow-xs transition sm:max-w-[320px]',
             cornerRounding,
             isMe ? 'pg-chat-mine' : 'pg-chat-theirs',
           )}
@@ -658,7 +540,7 @@ function MessengerMessageBubble({
       {/* Delivery Receipt / Timestamp info */}
       <div
         className={cn(
-          'mt-0.5 flex items-center gap-1 px-1 text-[11px] font-bold text-ink-soft',
+          'flex items-center gap-1 px-1 text-[10px] leading-tight font-semibold text-ink-soft',
           isMe ? 'justify-end' : 'justify-start',
         )}
       >
@@ -678,7 +560,7 @@ function MessengerMessageBubble({
                 type="button"
                 onClick={() => onToggleReaction(emoji)}
                 className={cn(
-                  'flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-extrabold transition active:scale-95',
+                  'flex min-h-9 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition active:scale-95',
                   hasReacted ? 'pg-chat-mine-soft' : 'pg-chat-chip',
                 )}
                 title={users.join(', ')}
@@ -1695,10 +1577,10 @@ export default function SharesPage() {
                 new Date(item.createdAt).toDateString() !== new Date(prev.createdAt).toDateString()
 
               return (
-                <div key={item.id} className="space-y-1">
+                <div key={item.id} className="space-y-0.5">
                   {/* Date Header Divider */}
                   {showDateHeader ? (
-                    <div className="my-4 flex items-center justify-center">
+                    <div className="my-2 flex items-center justify-center">
                       <span className="pg-chat-soft rounded-full px-3 py-1 text-[10px] font-black tracking-wider text-ink-soft uppercase select-none">
                         {formatDayHeader(item.createdAt)}
                       </span>
@@ -1723,7 +1605,7 @@ export default function SharesPage() {
 
                     {/* Shared Item Card */}
                     {item.kind === 'share' && item.share ? (
-                      <div className="w-full min-w-0 max-w-[min(360px,calc(100vw-96px))]">
+                      <div className="w-full min-w-0 max-w-[min(320px,calc(100vw-72px))]">
                         <ShareBubbleCard
                           share={item.share}
                           isMe={item.isMe}
