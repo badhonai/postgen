@@ -70,16 +70,17 @@ function toDateKey(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
-function ProjectLogo({ r2Key, name }: { r2Key?: string | null; name: string }) {
+function ProjectLogo({ r2Key, name, small }: { r2Key?: string | null; name: string; small?: boolean }) {
   const url = useAssetUrl(r2Key)
+  const size = small ? 'h-9 w-9 rounded-[13px] text-xs shadow-[0_6px_16px_rgba(90,140,180,0.18)] ring-1 ring-white/90' : 'h-11 w-11 rounded-[14px] text-sm'
   if (!url.data) {
     return (
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white/70 font-display text-sm font-semibold text-ink-soft">
+      <div className={`flex shrink-0 items-center justify-center bg-gradient-to-br from-mint/80 via-sky/70 to-lilac/70 font-display font-semibold text-ink ${size}`}>
         {name.slice(0, 1).toUpperCase()}
       </div>
     )
   }
-  return <img src={url.data} alt="" loading="lazy" className="h-11 w-11 shrink-0 rounded-[14px] object-cover ring-1 ring-white/70" />
+  return <img src={url.data} alt="" loading="lazy" className={`shrink-0 object-cover ${size}`} />
 }
 
 /** Small project logo icon rendered at the bottom of calendar date cells */
@@ -358,38 +359,38 @@ export default function HistoryPage() {
 
   return (
     <div className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-8 pb-28">
+      <div className={cn('mx-auto pb-24', activeTab === 'reminders' ? 'max-w-[1060px] px-3 pt-3 sm:px-4' : 'max-w-[440px] px-5 pt-8 pb-28')}>
         {/* ── Top Header ── */}
         <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               aria-label="Back to projects"
               onClick={() => navigate('/dashboard')}
-              className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+              className="pg-glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 18l-6-6 6-6" />
               </svg>
             </button>
             <div>
-              <h1 className="pg-title text-2xl leading-none text-ink">Planner & History</h1>
-              <p className="mt-1 text-[11px] font-bold text-ink-soft">
-                Plan days, target cadence & published history
-              </p>
+              <h1 className="pg-title text-lg leading-none text-ink">Planner & History</h1>
+              {activeTab !== 'reminders' ? (
+                <p className="mt-1 text-[11px] font-bold text-ink-soft">Plan days, target cadence & published history</p>
+              ) : null}
             </div>
           </div>
         </header>
 
         {/* ── 3 Main Segmented Tabs ── */}
-        <div className="pg-glass mt-5 flex gap-1 rounded-full p-1.5 shadow-sm" role="tablist">
+        <div className={cn('flex gap-1 rounded-full p-1', activeTab === 'reminders' ? 'mt-3 max-w-[440px] border border-white/80 bg-white/80 shadow-[0_8px_24px_rgba(70,60,130,0.08)] backdrop-blur-xl' : 'pg-glass mt-5 shadow-sm')} role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'calendar'}
             onClick={() => setActiveTab('calendar')}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-extrabold transition active:scale-95',
+              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
               activeTab === 'calendar' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -408,7 +409,7 @@ export default function HistoryPage() {
             aria-selected={activeTab === 'reminders'}
             onClick={() => setActiveTab('reminders')}
             className={cn(
-              'relative flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-extrabold transition active:scale-95',
+              'relative flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
               activeTab === 'reminders' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -428,7 +429,7 @@ export default function HistoryPage() {
             aria-selected={activeTab === 'history'}
             onClick={() => setActiveTab('history')}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-extrabold transition active:scale-95',
+              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
               activeTab === 'history' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -667,15 +668,18 @@ export default function HistoryPage() {
             TAB 2: REMINDERS & CADENCE PLANNER
             ═══════════════════════════════════════════════════════════════ */}
         {activeTab === 'reminders' ? (
-          <div className="mt-4 space-y-3">
+          <div className="relative isolate mt-2.5 space-y-2.5">
+            <div aria-hidden className="pointer-events-none absolute -top-10 -left-8 -z-10 h-52 w-64 rounded-full bg-emerald-200/40 blur-3xl" />
+            <div aria-hidden className="pointer-events-none absolute top-16 right-0 -z-10 h-56 w-72 rounded-full bg-sky-200/45 blur-3xl" />
+            <div aria-hidden className="pointer-events-none absolute top-72 left-1/3 -z-10 h-48 w-64 rounded-full bg-orange-100/60 blur-3xl" />
             {/* Sticky summary + filters: answer "who is due" without scrolling */}
-            <div className="pg-glass sticky top-3 z-20 rounded-[24px] p-3 shadow-sm">
+            <div className="sticky top-2 z-20 rounded-[26px] bg-gradient-to-br from-white/95 via-white/80 to-sky-50/70 p-2.5 shadow-[0_18px_42px_rgba(96,130,190,0.16)] ring-1 ring-white/80 backdrop-blur-2xl">
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { key: 'needs' as ReminderFilter, label: 'Due now', value: reminderCounts.due + reminderCounts.overdue, tone: 'bg-amber-500/15 text-amber-800' },
-                  { key: 'overdue' as ReminderFilter, label: 'Overdue', value: reminderCounts.overdue, tone: 'bg-rose-500/15 text-rose-700' },
-                  { key: 'on_track' as ReminderFilter, label: 'On track', value: reminderCounts.onTrack, tone: 'bg-emerald-500/15 text-emerald-700' },
-                  { key: 'quiet' as ReminderFilter, label: 'Off / snooze', value: reminderCounts.off + reminderCounts.snoozed, tone: 'bg-white/60 text-ink-soft' },
+                  { key: 'needs' as ReminderFilter, label: 'Due now', value: reminderCounts.due + reminderCounts.overdue, tone: 'bg-gradient-to-br from-amber-100/95 to-orange-50/90 text-amber-700', dot: 'bg-amber-400', glow: 'shadow-[0_10px_24px_rgba(245,180,80,0.28)] ring-amber-200/80' },
+                  { key: 'overdue' as ReminderFilter, label: 'Overdue', value: reminderCounts.overdue, tone: 'bg-gradient-to-br from-rose-100/95 to-pink-50/90 text-rose-600', dot: 'bg-rose-400', glow: 'shadow-[0_10px_24px_rgba(244,130,160,0.28)] ring-rose-200/80' },
+                  { key: 'on_track' as ReminderFilter, label: 'On track', value: reminderCounts.onTrack, tone: 'bg-gradient-to-br from-emerald-100/95 to-teal-50/90 text-emerald-700', dot: 'bg-emerald-400', glow: 'shadow-[0_10px_24px_rgba(80,200,160,0.26)] ring-emerald-200/80' },
+                  { key: 'quiet' as ReminderFilter, label: 'Off', value: reminderCounts.off + reminderCounts.snoozed, tone: 'bg-gradient-to-br from-sky-100/90 to-slate-50/90 text-ink-soft', dot: 'bg-sky-300', glow: 'shadow-[0_10px_24px_rgba(120,170,230,0.26)] ring-sky-200/80' },
                 ].map((tile) => (
                   <button
                     key={tile.key}
@@ -683,26 +687,28 @@ export default function HistoryPage() {
                     onClick={() => setReminderFilter(tile.key)}
                     aria-pressed={reminderFilter === tile.key}
                     className={cn(
-                      'rounded-[16px] px-1 py-2 text-center transition active:scale-95',
+                      'flex min-w-0 items-center justify-center gap-1 rounded-[18px] px-0.5 py-2 text-center ring-1 ring-white/70 transition hover:-translate-y-px active:scale-95 sm:gap-1.5 sm:px-1',
                       tile.tone,
-                      reminderFilter === tile.key ? 'ring-2 ring-ink/70' : 'ring-1 ring-transparent',
+                      reminderFilter === tile.key ? tile.glow : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]',
                     )}
                   >
-                    <span className="block text-lg leading-none font-extrabold">{tile.value}</span>
-                    <span className="mt-1 block text-[9px] font-extrabold tracking-wide whitespace-nowrap uppercase">{tile.label}</span>
+                    <span className={cn('hidden h-1.5 w-1.5 shrink-0 rounded-full min-[430px]:block', tile.dot)} />
+                    <span className="shrink-0 rounded-full bg-white/70 px-1.5 py-0.5 text-[14px] leading-none font-extrabold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] sm:text-[15px]">{tile.value}</span>
+                    <span className="truncate text-[8.5px] font-extrabold tracking-[0.03em] whitespace-nowrap uppercase opacity-80 sm:text-[9px] sm:tracking-[0.08em]">{tile.label}</span>
                   </button>
                 ))}
               </div>
 
-              <div className="-mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [mask-image:linear-gradient(to_right,black_93%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="mt-2 flex items-center gap-1.5 rounded-[22px] bg-gradient-to-r from-emerald-50/80 via-white/85 to-orange-50/80 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_26px_rgba(110,160,200,0.12)] ring-1 ring-white/90 sm:rounded-full">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-18px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {[
-                  { key: 'needs' as ReminderFilter, label: `Needs post (${reminderCounts.needs})` },
-                  { key: 'all' as ReminderFilter, label: `All (${reminderCounts.total})` },
-                  { key: 'due' as ReminderFilter, label: `Due (${reminderCounts.due})` },
-                  { key: 'overdue' as ReminderFilter, label: `Overdue (${reminderCounts.overdue})` },
-                  { key: 'on_track' as ReminderFilter, label: `On track (${reminderCounts.onTrack})` },
-                  { key: 'off' as ReminderFilter, label: `Off (${reminderCounts.off})` },
-                  { key: 'snoozed' as ReminderFilter, label: `Snoozed (${reminderCounts.snoozed})` },
+                  { key: 'needs' as ReminderFilter, label: 'Needs post', count: reminderCounts.needs, dot: 'bg-amber-400', active: 'bg-gradient-to-r from-amber-200/90 to-orange-100 text-amber-800 shadow-[0_8px_18px_rgba(245,180,80,0.30)] ring-amber-200/70' },
+                  { key: 'all' as ReminderFilter, label: 'All', count: reminderCounts.total, dot: 'bg-violet-400', active: 'bg-gradient-to-r from-lilac/90 to-sky/80 text-ink shadow-[0_8px_18px_rgba(150,140,230,0.30)] ring-white/80' },
+                  { key: 'due' as ReminderFilter, label: 'Due', count: reminderCounts.due, dot: 'bg-amber-400', active: 'bg-gradient-to-r from-amber-200/90 to-yellow-100 text-amber-800 shadow-[0_8px_18px_rgba(245,180,80,0.30)] ring-amber-200/70' },
+                  { key: 'overdue' as ReminderFilter, label: 'Overdue', count: reminderCounts.overdue, dot: 'bg-rose-400', active: 'bg-gradient-to-r from-rose-200/90 to-pink-100 text-rose-700 shadow-[0_8px_18px_rgba(244,130,160,0.30)] ring-rose-200/70' },
+                  { key: 'on_track' as ReminderFilter, label: 'On track', count: reminderCounts.onTrack, dot: 'bg-emerald-400', active: 'bg-gradient-to-r from-emerald-200/90 to-teal-100 text-emerald-800 shadow-[0_8px_18px_rgba(80,200,160,0.30)] ring-emerald-200/70' },
+                  { key: 'off' as ReminderFilter, label: 'Off', count: reminderCounts.off, dot: 'bg-slate-300', active: 'bg-gradient-to-r from-slate-200/90 to-sky-100 text-ink shadow-[0_8px_18px_rgba(130,160,200,0.28)] ring-white/80' },
+                  { key: 'snoozed' as ReminderFilter, label: 'Snoozed', count: reminderCounts.snoozed, dot: 'bg-sky-400', active: 'bg-gradient-to-r from-sky-200/90 to-cyan-100 text-sky-800 shadow-[0_8px_18px_rgba(110,180,240,0.30)] ring-sky-200/70' },
                 ].map((chip) => (
                   <button
                     key={chip.key}
@@ -710,26 +716,33 @@ export default function HistoryPage() {
                     onClick={() => setReminderFilter(chip.key)}
                     aria-pressed={reminderFilter === chip.key}
                     className={cn(
-                      'shrink-0 rounded-full px-3 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95',
-                      reminderFilter === chip.key ? 'bg-ink text-white shadow-sm' : 'bg-white/60 text-ink-soft hover:text-ink',
+                      'flex shrink-0 items-center gap-1.5 rounded-full py-1.5 pr-1.5 pl-2.5 text-[11px] font-extrabold whitespace-nowrap ring-1 transition hover:-translate-y-px active:scale-95',
+                      reminderFilter === chip.key ? chip.active : 'bg-white/70 text-ink-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] ring-white/80 hover:bg-white hover:text-ink',
                     )}
                   >
+                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', chip.dot)} />
                     {chip.label}
+                    <span className={cn('rounded-full px-1.5 py-px text-[9.5px] leading-tight font-extrabold', reminderFilter === chip.key ? 'bg-white/75' : 'bg-slate-100/90 text-ink-soft')}>
+                      {chip.count}
+                    </span>
                   </button>
                 ))}
               </div>
-
-              <div className="relative mt-2">
-                <svg className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-soft" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" />
-                </svg>
+              <div className="relative w-[104px] shrink-0 sm:w-44">
+                <span className="pointer-events-none absolute top-1/2 left-1 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-gradient-to-br from-sky-100 to-emerald-50 text-ink-soft ring-1 ring-white/90">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                </span>
                 <input
                   value={reminderSearch}
                   onChange={(e) => setReminderSearch(e.target.value)}
-                  placeholder="Search project or @handle"
-                  className="w-full rounded-full bg-white/70 py-2 pr-3 pl-9 text-xs font-bold text-ink outline-none placeholder:text-ink-soft/70 focus:ring-2 focus:ring-ink/20"
+                  placeholder="Search"
+                  aria-label="Search projects"
+                  className="w-full rounded-full bg-white/90 py-2 pr-2.5 pl-8.5 text-xs font-bold text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-white/90 outline-none placeholder:text-ink-soft/60 focus:bg-white focus:ring-2 focus:ring-emerald-300/60"
                 />
+              </div>
               </div>
             </div>
 
@@ -745,16 +758,16 @@ export default function HistoryPage() {
                   : null
                 const pill =
                   status === 'overdue'
-                    ? { text: `Overdue ${late}d`, tone: 'bg-rose-500/15 text-rose-700' }
+                    ? { text: `Overdue ${late}d`, tone: 'bg-gradient-to-r from-rose-100/95 to-pink-50 text-rose-600 ring-white/80 shadow-[0_6px_14px_rgba(244,130,160,0.20)]', dot: 'bg-rose-400' }
                     : status === 'due'
-                      ? { text: 'Due today', tone: 'bg-amber-500/20 text-amber-800' }
+                      ? { text: 'Due today', tone: 'bg-gradient-to-r from-amber-100/95 to-orange-50 text-amber-700 ring-white/80 shadow-[0_6px_14px_rgba(245,180,80,0.20)]', dot: 'bg-amber-400' }
                       : status === 'none'
-                        ? { text: 'No posts yet', tone: 'bg-amber-500/15 text-amber-800' }
+                        ? { text: 'No posts yet', tone: 'bg-gradient-to-r from-amber-100/95 to-orange-50 text-amber-700 ring-white/80 shadow-[0_6px_14px_rgba(245,180,80,0.20)]', dot: 'bg-amber-400' }
                         : status === 'on_track'
-                          ? { text: nextIn === 1 ? 'Due tomorrow' : `On track · ${nextIn}d`, tone: 'bg-emerald-500/15 text-emerald-700' }
+                          ? { text: nextIn === 1 ? 'Due tomorrow' : `On track · ${nextIn}d`, tone: 'bg-gradient-to-r from-emerald-100/95 to-teal-50 text-emerald-700 ring-white/80 shadow-[0_6px_14px_rgba(80,200,160,0.20)]', dot: 'bg-emerald-400' }
                           : status === 'snoozed'
-                            ? { text: `Snoozed to ${snoozeDate}`, tone: 'bg-white/70 text-ink-soft' }
-                            : { text: 'Off', tone: 'bg-white/70 text-ink-soft' }
+                            ? { text: `Snoozed to ${snoozeDate}`, tone: 'bg-gradient-to-r from-sky-50 to-slate-50 text-ink-soft ring-white/80', dot: 'bg-slate-300' }
+                            : { text: 'Off', tone: 'bg-gradient-to-r from-sky-50 to-slate-50 text-ink-soft ring-white/80', dot: 'bg-slate-300' }
                 const lastText = latestInfo ? `Last ${timeAgo(latestInfo.iso)}` : 'Never posted'
                 const nextText =
                   status === 'overdue' || status === 'due'
@@ -770,55 +783,53 @@ export default function HistoryPage() {
                           : 'Reminders off'
                 const isLoggedToday = latestInfo?.isManual && latestInfo?.dateKey === todayKey
 
+                const cardWash =
+                  status === 'overdue'
+                    ? 'from-white/95 via-white/90 to-rose-50/80'
+                    : status === 'due' || status === 'none'
+                      ? 'from-white/95 via-white/90 to-amber-50/80'
+                      : status === 'on_track'
+                        ? 'from-white/95 via-white/90 to-emerald-50/80'
+                        : 'from-white/95 via-white/90 to-sky-50/80'
+                const accentBar =
+                  status === 'overdue' ? 'bg-gradient-to-b from-rose-300 to-pink-300' : status === 'due' || status === 'none' ? 'bg-gradient-to-b from-amber-300 to-orange-300' : status === 'on_track' ? 'bg-gradient-to-b from-emerald-300 to-teal-300' : 'bg-gradient-to-b from-sky-200 to-slate-200'
+
                 return (
-                  <div key={project.id} className={cn('pg-glass rounded-[22px] p-3', (status === 'off' || status === 'snoozed') && 'opacity-80')}>
+                  <div key={project.id} className={cn('relative overflow-hidden rounded-[24px] bg-gradient-to-br px-3.5 py-2.5 shadow-[0_12px_30px_rgba(96,130,190,0.12)] ring-1 ring-white/90 backdrop-blur transition hover:-translate-y-px hover:shadow-[0_16px_36px_rgba(96,130,190,0.16)]', cardWash, (status === 'off' || status === 'snoozed') && 'opacity-80', expanded && 'sm:col-span-2 xl:col-span-3')}>
+                    <span aria-hidden className={cn('absolute top-3 bottom-3 left-0 w-1 rounded-r-full', accentBar)} />
                     <div className="flex items-center gap-2.5">
-                      <ProjectLogo r2Key={project.logo?.r2_key} name={project.name} />
+                      <ProjectLogo small r2Key={project.logo?.r2_key} name={project.name} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm leading-tight font-extrabold text-ink">{project.name}</p>
-                        <p className="truncate text-[11px] font-bold text-ink-soft">
-                          {project.x_username ? `@${project.x_username}` : 'No handle set'}
+                        <p className="truncate text-[13.5px] leading-tight font-extrabold tracking-[-0.01em] text-ink">
+                          {project.name}
+                          {project.x_username ? <span className="font-bold text-ink-soft"> · @{project.x_username}</span> : null}
+                        </p>
+                        <p className="mt-0.5 truncate text-[10.5px] leading-tight font-semibold text-ink-soft/90">
+                          {lastText} · {readyPosts.length} ready · every {cadence.intervalDays}d{status === 'on_track' ? ` · ${nextText}` : ''}
                         </p>
                       </div>
-                      <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap', pill.tone)}>
+                      <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap ring-1', pill.tone)}>
+                        <span className={cn('h-1.5 w-1.5 rounded-full', pill.dot)} />
                         {pill.text}
                       </span>
                     </div>
-
-                    <p className="mt-2 truncate text-[11px] font-bold text-ink-soft">
-                      {lastText} · {readyPosts.length} ready draft{readyPosts.length === 1 ? '' : 's'} · {nextText} · every {cadence.intervalDays}d
-                    </p>
-
-                    <div className="mt-2.5 flex gap-1.5">
+                    <div className="mt-2 flex items-center gap-1.5 pl-[46px]">
                       {readyPosts.length > 0 ? (
-                        <Link
-                          to={`/posts/${readyPosts[0].id}`}
-                          className="flex-1 rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
-                        >
-                          Post ready draft
+                        <Link to={`/posts/${readyPosts[0].id}`} className="rounded-full bg-gradient-to-r from-ink to-[#5548a8] px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-white shadow-[0_8px_18px_rgba(85,72,168,0.30)] transition hover:brightness-110 active:scale-95">
+                          Post draft
                         </Link>
                       ) : (
-                        <Link
-                          to={`/projects/${project.id}`}
-                          className="flex-1 rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
-                        >
-                          Open project
+                        <Link to={`/projects/${project.id}`} className="rounded-full bg-gradient-to-r from-ink to-[#5548a8] px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-white shadow-[0_8px_18px_rgba(85,72,168,0.30)] transition hover:brightness-110 active:scale-95">
+                          Open
                         </Link>
                       )}
                       {(status === 'due' || status === 'overdue' || status === 'none') && !isLoggedToday ? (
-                        <button
-                          type="button"
-                          onClick={() => logManualPost(project.id, todayKey)}
-                          className="flex-1 rounded-[12px] bg-emerald-600/15 py-2 text-center text-xs font-extrabold text-emerald-800 transition active:scale-95"
-                        >
+                        <button type="button" onClick={() => logManualPost(project.id, todayKey)} className="rounded-full bg-gradient-to-r from-emerald-100/95 to-teal-50 px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-emerald-700 shadow-[0_6px_14px_rgba(80,200,160,0.20)] ring-1 ring-white/80 transition hover:brightness-[1.02] active:scale-95">
                           Mark posted
                         </button>
                       ) : readyPosts.length > 0 ? (
-                        <Link
-                          to={`/projects/${project.id}`}
-                          className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
-                        >
-                          Open project
+                        <Link to={`/projects/${project.id}`} className="rounded-full bg-white/80 px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-ink ring-1 ring-white/90 transition hover:bg-white active:scale-95">
+                          Open
                         </Link>
                       ) : null}
                       <button
@@ -826,19 +837,15 @@ export default function HistoryPage() {
                         aria-expanded={expanded}
                         aria-label={`Reminder settings for ${project.name}`}
                         onClick={() => setExpandedProject(expanded ? null : project.id)}
-                        className={cn(
-                          'flex w-10 shrink-0 items-center justify-center rounded-[12px] transition active:scale-95',
-                          expanded ? 'bg-ink text-white' : 'bg-white/60 text-ink',
-                        )}
+                        className={cn('ml-auto flex h-7 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95', expanded ? 'bg-ink text-white' : 'bg-slate-50 text-ink-soft ring-1 ring-slate-100 hover:text-ink')}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={cn('transition-transform', expanded && 'rotate-180')}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={cn('transition-transform', expanded && 'rotate-180')}>
                           <path d="m6 9 6 6 6-6" />
                         </svg>
                       </button>
                     </div>
-
                     {expanded ? (
-                      <div className="mt-3 space-y-3 border-t border-ink/8 pt-3">
+                      <div className="mt-3 grid gap-3 border-t border-white/80 pt-3 sm:grid-cols-2">
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <p className="text-xs font-extrabold text-ink">Reminders {remindersOn ? 'on' : 'off'}</p>
@@ -877,7 +884,7 @@ export default function HistoryPage() {
                                 onClick={() => updateCadence(project.id, { intervalDays: days })}
                                 className={cn(
                                   'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
-                                  cadence.intervalDays === days ? 'bg-ink text-white shadow-sm' : 'bg-white/50 text-ink-soft hover:text-ink',
+                                  cadence.intervalDays === days ? 'bg-ink text-white shadow-sm' : 'bg-slate-50 text-ink-soft ring-1 ring-slate-100 hover:text-ink',
                                 )}
                               >
                                 {days}d
@@ -905,7 +912,7 @@ export default function HistoryPage() {
                                   }}
                                   className={cn(
                                     'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
-                                    active ? 'bg-ink text-white shadow-sm' : 'bg-white/50 text-ink-soft hover:text-ink',
+                                    active ? 'bg-ink text-white shadow-sm' : 'bg-slate-50 text-ink-soft ring-1 ring-slate-100 hover:text-ink',
                                   )}
                                 >
                                   {label}
@@ -929,14 +936,14 @@ export default function HistoryPage() {
                               <button
                                 type="button"
                                 onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 86400000).toISOString() })}
-                                className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
+                                className="flex-1 rounded-full bg-slate-50 py-2 text-center text-xs font-extrabold text-ink ring-1 ring-slate-100 transition hover:bg-slate-100 active:scale-95"
                               >
                                 Snooze 1 day
                               </button>
                               <button
                                 type="button"
                                 onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 7 * 86400000).toISOString() })}
-                                className="flex-1 rounded-[12px] bg-white/60 py-2 text-center text-xs font-extrabold text-ink transition active:scale-95"
+                                className="flex-1 rounded-full bg-slate-50 py-2 text-center text-xs font-extrabold text-ink ring-1 ring-slate-100 transition hover:bg-slate-100 active:scale-95"
                               >
                                 Snooze 1 week
                               </button>
@@ -944,7 +951,7 @@ export default function HistoryPage() {
                           )
                         ) : null}
 
-                        <div className="rounded-[16px] bg-white/45 p-2.5">
+                        <div className="rounded-[20px] bg-gradient-to-br from-white/85 to-sky-50/70 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-white/90">
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-extrabold tracking-wide text-ink-soft uppercase">Posted outside PostGen?</span>
                             {latestInfo?.isManual && latestInfo.manualId ? (
@@ -954,7 +961,7 @@ export default function HistoryPage() {
                             ) : null}
                           </div>
                           {isLoggedToday ? (
-                            <p className="mt-2 rounded-[12px] bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                            <p className="mt-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100">
                               Logged as posted today
                             </p>
                           ) : (
@@ -962,14 +969,14 @@ export default function HistoryPage() {
                               <button
                                 type="button"
                                 onClick={() => logManualPost(project.id, todayKey)}
-                                className="flex-1 rounded-[12px] bg-emerald-600/15 py-1.5 text-center text-xs font-extrabold text-emerald-800 transition active:scale-95"
+                                className="flex-1 rounded-full bg-emerald-50 py-1.5 text-center text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-100 transition active:scale-95"
                               >
                                 Mark posted today
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setCustomDateOpen(customDateOpen === project.id ? null : project.id)}
-                                className="rounded-[12px] bg-white/70 px-2.5 py-1.5 text-xs font-extrabold text-ink transition active:scale-95"
+                                className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-ink ring-1 ring-slate-200 transition active:scale-95"
                               >
                                 {customDateOpen === project.id ? 'Cancel' : 'Other date'}
                               </button>
@@ -1008,7 +1015,7 @@ export default function HistoryPage() {
                                 <Link
                                   key={rp.id}
                                   to={`/posts/${rp.id}`}
-                                  className="flex items-center justify-between gap-2 rounded-[14px] bg-white/60 px-3 py-2 text-xs font-bold text-ink transition active:scale-[0.99]"
+                                  className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-xs font-bold text-ink ring-1 ring-slate-100 transition hover:bg-slate-100/70 active:scale-[0.99]"
                                 >
                                   <span className="min-w-0 flex-1 truncate">{rp.title || 'Untitled post'}</span>
                                   <span className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-[10px] font-extrabold text-white">Post on X</span>
@@ -1028,7 +1035,7 @@ export default function HistoryPage() {
                   type="button"
                   onClick={onToggle}
                   aria-expanded={open}
-                  className="flex w-full items-center justify-between px-1 pt-2 pb-1 text-left active:scale-[0.99]"
+                  className="flex w-full items-center justify-between rounded-[20px] bg-gradient-to-r from-white/85 via-white/70 to-sky-50/70 px-3.5 py-2 text-left shadow-[0_8px_22px_rgba(96,130,190,0.10)] ring-1 ring-white/90 backdrop-blur transition hover:bg-white/90 active:scale-[0.99]"
                 >
                   <span className="text-[11px] font-extrabold tracking-wider text-ink-soft uppercase">
                     {title} · {count}
@@ -1041,7 +1048,7 @@ export default function HistoryPage() {
 
               if (reminderSearch.trim() && searchedStatuses.length === 0) {
                 return (
-                  <div className="pg-glass rounded-[24px] p-6 text-center">
+                  <div className="rounded-[26px] bg-gradient-to-br from-white/95 via-white/90 to-emerald-50/70 p-5 text-center shadow-[0_16px_38px_rgba(96,160,150,0.14)] ring-1 ring-white/90 backdrop-blur">
                     <p className="pg-title text-base text-ink">No project found</p>
                     <p className="mt-1 text-xs font-semibold text-ink-soft">Try another name or handle.</p>
                     <button type="button" onClick={() => setReminderSearch('')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
@@ -1056,19 +1063,19 @@ export default function HistoryPage() {
                   <div className="space-y-2">
                     {needsList.length > 0 ? (
                       <>
-                        <p className="px-1 pt-1 text-[11px] font-extrabold tracking-wider text-rose-700 uppercase">
+                        <p className="flex items-center gap-2 px-1 pt-1 text-[11px] font-extrabold tracking-[0.08em] text-rose-600 uppercase"><span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
                           Needs post now · {needsList.length}
                         </p>
-                        {needsList.map(renderRow)}
+                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{needsList.map(renderRow)}</div>
                       </>
                     ) : (
-                      <div className="pg-glass rounded-[24px] p-6 text-center">
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700">
+                      <div className="rounded-[26px] bg-gradient-to-br from-white/95 via-white/90 to-emerald-50/70 p-5 text-center shadow-[0_16px_38px_rgba(96,160,150,0.14)] ring-1 ring-white/90 backdrop-blur">
+                        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
                           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M20 6 9 17l-5-5" />
                           </svg>
                         </div>
-                        <p className="pg-title mt-3 text-lg text-ink">All clear</p>
+                        <p className="pg-title mt-2 text-base text-ink">All clear</p>
                         <p className="mx-auto mt-1 max-w-[250px] text-xs font-semibold text-ink-soft">
                           Nothing is due right now. Every project is on track, off, or snoozed.
                         </p>
@@ -1089,14 +1096,14 @@ export default function HistoryPage() {
                     {onTrackList.length > 0 ? (
                       <>
                         {sectionHeader('On track', onTrackList.length, showOnTrack ?? reminderFilter === 'all', () => setShowOnTrack(!(showOnTrack ?? reminderFilter === 'all')))}
-                        {(showOnTrack ?? reminderFilter === 'all') ? onTrackList.map(renderRow) : null}
+                        {(showOnTrack ?? reminderFilter === 'all') ? <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{onTrackList.map(renderRow)}</div> : null}
                       </>
                     ) : null}
 
                     {quietList.length > 0 ? (
                       <>
                         {sectionHeader('Off and snoozed', quietList.length, showQuiet ?? false, () => setShowQuiet(!(showQuiet ?? false)))}
-                        {showQuiet ? quietList.map(renderRow) : null}
+                        {showQuiet ? <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{quietList.map(renderRow)}</div> : null}
                       </>
                     ) : null}
                   </div>
@@ -1105,7 +1112,7 @@ export default function HistoryPage() {
 
               if (filteredList.length === 0) {
                 return (
-                  <div className="pg-glass rounded-[24px] p-6 text-center">
+                  <div className="rounded-[26px] bg-gradient-to-br from-white/95 via-white/90 to-emerald-50/70 p-5 text-center shadow-[0_16px_38px_rgba(96,160,150,0.14)] ring-1 ring-white/90 backdrop-blur">
                     <p className="pg-title text-base text-ink">Nothing here</p>
                     <p className="mt-1 text-xs font-semibold text-ink-soft">No projects match this filter right now.</p>
                     <button type="button" onClick={() => setReminderFilter('needs')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
@@ -1115,7 +1122,7 @@ export default function HistoryPage() {
                 )
               }
 
-              return <div className="space-y-2">{filteredList.map(renderRow)}</div>
+              return <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{filteredList.map(renderRow)}</div>
             })()}
           </div>
         ) : null}
