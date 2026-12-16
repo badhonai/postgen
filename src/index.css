@@ -327,3 +327,76 @@ html[data-theme='dark'] {
 [data-theme='dark'] ::selection {
   color: #17142f;
 }
+
+/* Reminders tab: minimal flat surfaces, theme aware. Status colour
+   lives only in small dots and pills. No glow, no gradient washes. */
+.pg-reminders {
+  --rem-surface: #ffffff;
+  --rem-surface-soft: #f8fafc;
+  --rem-surface-hover: #f1f5f9;
+  --rem-border: #e5e7eb;
+  --rem-border-soft: #eef0f3;
+  --rem-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --rem-count: #f1f5f9;
+  --rem-amber-bg: #fffbeb; --rem-amber-text: #b45309; --rem-amber-ring: #fde68a;
+  --rem-rose-bg: #fff1f2; --rem-rose-text: #be123c; --rem-rose-ring: #fecdd3;
+  --rem-green-bg: color-mix(in srgb, var(--accent) 10%, #ffffff);
+  --rem-green-text: var(--accent-deeper);
+  --rem-green-ring: color-mix(in srgb, var(--accent) 32%, transparent);
+  --rem-quiet-bg: #f8fafc;
+  --rem-primary: #2f2b5e;
+}
+[data-theme='dark'] .pg-reminders {
+  --rem-surface: #232046;
+  --rem-surface-soft: rgba(255, 255, 255, 0.05);
+  --rem-surface-hover: rgba(255, 255, 255, 0.09);
+  --rem-border: rgba(255, 255, 255, 0.12);
+  --rem-border-soft: rgba(255, 255, 255, 0.08);
+  --rem-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --rem-count: rgba(255, 255, 255, 0.1);
+  --rem-amber-bg: rgba(120, 84, 20, 0.35); --rem-amber-text: #fcd34d; --rem-amber-ring: rgba(251, 191, 36, 0.3);
+  --rem-rose-bg: rgba(122, 36, 62, 0.35); --rem-rose-text: #fda4af; --rem-rose-ring: rgba(251, 113, 133, 0.3);
+  --rem-green-bg: color-mix(in srgb, var(--accent) 18%, #232046);
+  --rem-green-text: var(--accent-strong);
+  --rem-green-ring: color-mix(in srgb, var(--accent) 40%, transparent);
+  --rem-quiet-bg: rgba(255, 255, 255, 0.05);
+  --rem-primary: #655fd0;
+}
+.pg-rem-tabs { border: 1px solid var(--rem-border, #e5e7eb); background: var(--rem-surface, #ffffff); box-shadow: var(--rem-shadow, 0 1px 2px rgba(15,23,42,0.04)); }
+.pg-rem-sticky, .pg-rem-card, .pg-rem-section, .pg-rem-empty {
+  background: var(--rem-surface); border: 1px solid var(--rem-border); box-shadow: var(--rem-shadow);
+}
+/* Filter/search row: no outer box, and every chip/search pill shares
+   one subtle border. Selected chips differ by clean fill only. */
+.pg-rem-filterbar { background: transparent; border: 0; box-shadow: none; }
+.pg-rem-panel { background: var(--rem-surface-soft); border: 1px solid var(--rem-border-soft); }
+.pg-rem-section:hover { background: var(--rem-surface-hover); }
+.pg-rem-logo { background: var(--rem-surface-soft); }
+.pg-rem-tile-active { outline: 1.5px solid currentColor; outline-offset: -1.5px; }
+.pg-rem-tone-amber, .pg-rem-pill-amber { background: var(--rem-amber-bg); color: var(--rem-amber-text); }
+.pg-rem-tone-rose, .pg-rem-pill-rose { background: var(--rem-rose-bg); color: var(--rem-rose-text); }
+.pg-rem-tone-green, .pg-rem-pill-green { background: var(--rem-green-bg); color: var(--rem-green-text); }
+.pg-rem-tone-quiet, .pg-rem-pill-quiet { background: var(--rem-quiet-bg); color: var(--color-ink-soft); }
+.pg-rem-chip { background: var(--rem-surface-soft); border: 1px solid var(--rem-border-soft); color: var(--color-ink-soft); }
+.pg-rem-chip:hover { background: var(--rem-surface-hover); color: var(--color-ink); }
+.pg-rem-chip-active-amber { background: var(--rem-amber-bg); color: var(--rem-amber-text); border: 1px solid var(--rem-border-soft); }
+.pg-rem-chip-active-rose { background: var(--rem-rose-bg); color: var(--rem-rose-text); border: 1px solid var(--rem-border-soft); }
+.pg-rem-chip-active-green { background: var(--rem-green-bg); color: var(--rem-green-text); border: 1px solid var(--rem-border-soft); }
+.pg-rem-chip-active-quiet, .pg-rem-chip-active-violet { background: var(--rem-surface-hover); color: var(--color-ink); border: 1px solid var(--rem-border-soft); }
+.pg-rem-count, .pg-rem-chip-count { background: var(--rem-count); color: var(--color-ink-soft); }
+.pg-rem-chip-count-active { background: var(--rem-surface); color: inherit; }
+.pg-rem-search { background: var(--rem-surface-soft); border: 1px solid var(--rem-border-soft); color: var(--color-ink); }
+.pg-rem-search::placeholder { color: var(--color-ink-soft); opacity: 0.65; }
+.pg-rem-search:focus { border-color: var(--rem-border); box-shadow: none; }
+.pg-rem-search-icon { color: var(--color-ink-soft); }
+.pg-rem-btn-primary { background: var(--rem-primary); color: #ffffff; }
+.pg-rem-btn-soft { background: var(--rem-surface); border: 1px solid var(--rem-border); color: var(--color-ink); }
+.pg-rem-btn-soft:hover { background: var(--rem-surface-hover); }
+.pg-rem-btn-green, .pg-rem-soft-green { background: var(--rem-green-bg); color: var(--rem-green-text); border: 1px solid var(--rem-green-ring); }
+.pg-rem-option { background: var(--rem-surface); border: 1px solid var(--rem-border-soft); color: var(--color-ink-soft); }
+.pg-rem-option:hover { background: var(--rem-surface-hover); color: var(--color-ink); }
+.pg-rem-input { background: var(--rem-surface); border: 1px solid var(--rem-border-soft); color: var(--color-ink); color-scheme: inherit; }
+.pg-rem-divider { border-top: 1px solid var(--rem-border-soft); }
+.pg-rem-text-rose { color: var(--rem-rose-text); }
+[data-theme='dark'] .pg-reminders .ring-white\/90,
+[data-theme='dark'] .pg-reminders .ring-white\/80 { --tw-ring-color: rgba(255, 255, 255, 0.14); }

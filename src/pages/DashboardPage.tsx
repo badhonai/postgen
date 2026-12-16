@@ -11,7 +11,6 @@ import {
   type ProjectInput,
 } from '../features/projects/api'
 import {
-  HeroTile,
   LibraryGroupTile,
   SmallTile,
   type PostSummary,
@@ -163,7 +162,6 @@ export default function DashboardPage() {
   const visible =
     filter === 'all' ? all : all.filter((p) => (postsByProject.get(p.id) ?? []).some((s) => matchesFilter(s.status, filter)))
 
-  const [hero, ...rest] = visible
   const promptCount = prompts.data?.prompts.length ?? 0
 
   const handleCreate = (input: ProjectInput) => {
@@ -295,13 +293,12 @@ export default function DashboardPage() {
         {/* ── bento grid ── */}
         <section className="mt-4 space-y-3">
           {projects.isPending ? (
-            <>
-              <Skeleton className="h-44 w-full rounded-[28px]" />
-              <div className="grid grid-cols-2 gap-3">
-                <Skeleton className="h-[136px] rounded-[28px]" />
-                <Skeleton className="h-[136px] rounded-[28px]" />
-              </div>
-            </>
+            <div className="grid grid-cols-2 gap-3">
+              <Skeleton className="h-[136px] rounded-[28px]" />
+              <Skeleton className="h-[136px] rounded-[28px]" />
+              <Skeleton className="h-[136px] rounded-[28px]" />
+              <Skeleton className="h-[136px] rounded-[28px]" />
+            </div>
           ) : projects.error ? (
             <ErrorBox
               message={
@@ -328,33 +325,24 @@ export default function DashboardPage() {
               ) : null}
             </div>
           ) : (
-            <>
-              <HeroTile
-                project={hero}
-                posts={postsByProject.get(hero.id) ?? []}
-                draftCount={statusCounts(postsByProject.get(hero.id) ?? []).drafts}
-                approvedCount={statusCounts(postsByProject.get(hero.id) ?? []).approved}
-                statusTab={filter === 'all' ? 'approved' : filter}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <LibraryGroupTile promptCount={promptCount} artworkCount={artworkCount} />
-                {rest.map((p, i) => {
-                  const projectPosts = postsByProject.get(p.id) ?? []
-                  const counts = statusCounts(projectPosts)
-                  return (
-                    <SmallTile
-                      key={p.id}
-                      project={p}
-                      color={TILE_COLORS[(i + 1) % TILE_COLORS.length]}
-                      postCount={projectPosts.length}
-                      draftCount={counts.drafts}
-                      approvedCount={counts.approved}
-                      statusTab={filter === 'all' ? 'approved' : filter}
-                    />
-                  )
-                })}
-              </div>
-            </>
+            <div className="grid grid-cols-2 gap-3">
+              <LibraryGroupTile promptCount={promptCount} artworkCount={artworkCount} />
+              {visible.map((p, i) => {
+                const projectPosts = postsByProject.get(p.id) ?? []
+                const counts = statusCounts(projectPosts)
+                return (
+                  <SmallTile
+                    key={p.id}
+                    project={p}
+                    color={TILE_COLORS[i % TILE_COLORS.length]}
+                    postCount={projectPosts.length}
+                    draftCount={counts.drafts}
+                    approvedCount={counts.approved}
+                    statusTab={filter === 'all' ? 'approved' : filter}
+                  />
+                )
+              })}
+            </div>
           )}
         </section>
       </div>
