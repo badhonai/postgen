@@ -114,7 +114,7 @@ whitelist-only).
 
 > **Access model: whitelist-only.** Email confirmation is OFF and there is **no
 > sign-up** — you create each user yourself in Dashboard → Authentication →
-> Users → *Add user* (the web app's login page is sign-in only).
+> Users → *Add user* (the web app's login page is sign-in only). Users can sign in with email **or username**: set a username in Settings → Accounts, or just sign in with the part of the email before `@` once (e.g. `test` for `test@pages.dev`) and it is claimed automatically after the password checks out. Resolution happens server-side in `functions/api/auth/username-login.ts`, so account emails are never exposed to the client.
 
 Migrations deploy **the Supabase way**: the
 [GitHub integration](https://supabase.com/docs/guides/deployment/branching/github-integration)

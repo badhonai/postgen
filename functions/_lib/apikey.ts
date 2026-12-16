@@ -47,11 +47,11 @@ export async function requireApiKey(request: Request, env: Env): Promise<Require
   const db = serviceClient(env)
   const { data, error } = await db
     .from('api_keys')
-    .select('id, user_id, revoked_at')
+    .select('id, user_id, revoked_at, expires_at')
     .eq('key_hash', hash)
     .maybeSingle()
   if (error) return { ok: false, response: jsonError('auth lookup failed', 500) }
-  if (!data || data.revoked_at) {
+  if (!data || data.revoked_at || (data.expires_at && new Date(data.expires_at).getTime() <= Date.now())) {
     return { ok: false, response: jsonError('invalid API key', 401) }
   }
 

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { signInWithIdentifier } from '../lib/signIn'
 import { isSupabaseConfigured } from '../lib/env'
 import { useAuth } from '../features/auth/context'
 import { Button, ConfigNotice, ErrorBox, SparkleLogo } from '../components/ui'
@@ -30,7 +30,7 @@ export default function LoginPage() {
   const { session } = useAuth()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
 
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -47,8 +47,7 @@ export default function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      const { error } = await supabase!.auth.signInWithPassword({ email, password })
-      if (error) throw error
+      await signInWithIdentifier(identifier, password)
       navigate(from, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
@@ -77,13 +76,16 @@ export default function LoginPage() {
                 <path d="M2.5 6.5L12 13l9.5-6.5" />
               </svg>
               <input
-                type="email"
+                type="text"
                 required
-                autoComplete="email"
-                aria-label="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-label="Email or username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Email or username"
                 className="w-full bg-transparent text-sm font-semibold text-ink placeholder:text-ink-soft/70 focus:outline-none"
               />
             </label>

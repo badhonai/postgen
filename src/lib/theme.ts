@@ -10,7 +10,8 @@ export type AccentId = (typeof ACCENTS)[number]['id']
 const STORAGE_KEY = 'postgen.accent'
 
 export function getAccent(): AccentId {
-  const saved = localStorage.getItem(STORAGE_KEY)
+  let saved: string | null = null
+  try { saved = localStorage.getItem(STORAGE_KEY) } catch { /* blocked storage */ }
   return (ACCENTS.some((a) => a.id === saved) ? saved : 'emerald') as AccentId
 }
 
@@ -29,7 +30,7 @@ function syncThemeColor(): void {
 
 export function applyAccent(id: AccentId): void {
   document.documentElement.dataset.accent = id
-  localStorage.setItem(STORAGE_KEY, id)
+  try { localStorage.setItem(STORAGE_KEY, id) } catch { /* blocked storage */ }
 }
 
 /** Called once at boot so the saved accent applies before first paint. */

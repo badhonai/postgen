@@ -11,7 +11,8 @@ import { Button, ErrorBox, Input, Spinner } from '../components/ui'
 import { addAccount, forgetAccount, loadAccounts, switchAccount, type StoredAccount } from '../lib/accounts'
 import { useProjects, useReorderProjects } from '../features/projects/api'
 import { useDeleteAllPublishedPosts, usePublishedPostCount } from '../features/posts/api'
-import { useGlobalInstructions, useSetGlobalInstructions } from '../features/profile/api'
+import { useGlobalInstructions, useSetGlobalInstructions, useSetUsername, useUsername } from '../features/profile/api'
+import { isValidUsername, normalizeUsername } from '../lib/username'
 import { buildAgentSetupText, buildMcpConfig } from '../features/agents/agentSetup'
 import { ACCENTS, applyAccent, applyTheme, getAccent, getTheme, type AccentId, type ThemeMode } from '../lib/theme'
 import TabBar from '../components/TabBar'
@@ -261,6 +262,11 @@ export default function SettingsPage() {
   const [globalDraft, setGlobalDraft] = useState('')
   const [globalTouched, setGlobalTouched] = useState(false)
   const globalSaved = globalQ.data ?? ''
+  const usernameQ = useUsername()
+  const setUsernameMut = useSetUsername()
+  const [usernameDraft, setUsernameDraft] = useState<string | null>(null)
+  const usernameSaved = usernameQ.data ?? ''
+  const usernameValue = usernameDraft ?? usernameSaved
   const globalValue = globalTouched ? globalDraft : globalSaved
   const moveProject = (index: number, dir: -1 | 1) => {
     const ids = projectList2.map((p) => p.id)
@@ -343,11 +349,56 @@ export default function SettingsPage() {
                   </div>
                 ))}
             </div>
+            <div className="space-y-2 border-t border-white/50 px-4 py-3">
+              <p className="text-sm font-bold text-ink">Username login</p>
+              <p className="text-[11px] leading-relaxed font-semibold text-ink-soft">
+                Sign in with a username instead of your email. 3-30 characters, letters, numbers,
+                dots, dashes and underscores.
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  placeholder="username"
+                  value={usernameValue}
+                  onChange={(e) => setUsernameDraft(normalizeUsername(e.target.value))}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+                <Button
+                  className="shrink-0 px-4 py-2 text-xs"
+                  disabled={
+                    setUsernameMut.isPending ||
+                    usernameValue === usernameSaved ||
+                    (usernameValue !== '' && !isValidUsername(usernameValue))
+                  }
+                  onClick={() =>
+                    setUsernameMut.mutate(usernameValue, {
+                      onSuccess: () => setUsernameDraft(null),
+                    })
+                  }
+                >
+                  {setUsernameMut.isPending ? 'Saving…' : usernameSaved ? 'Change' : 'Set username'}
+                </Button>
+              </div>
+              {usernameValue !== '' && !isValidUsername(usernameValue) ? (
+                <p className="text-[11px] font-bold text-rose-700">Use 3-30 characters, starting with a letter or number.</p>
+              ) : null}
+              {setUsernameMut.isError ? (
+                <p className="text-[11px] font-bold text-rose-700">
+                  {setUsernameMut.error instanceof Error ? setUsernameMut.error.message : 'Could not save username.'}
+                </p>
+              ) : null}
+              {setUsernameMut.isSuccess && usernameDraft === null ? (
+                <p className="text-[11px] font-bold text-emerald-700">{usernameSaved ? `Saved. You can sign in as ${usernameSaved}.` : 'Username removed.'}</p>
+              ) : null}
+            </div>
             {showAdd ? (
               <div className="space-y-2 border-t border-white/50 px-4 py-3">
                 <Input
-                  type="email"
-                  placeholder="Email of the other account"
+                  type="text"
+                  placeholder="Email or username of the other account"
                   value={addEmail}
                   onChange={(e) => setAddEmail(e.target.value)}
                   autoComplete="email"

@@ -1,6 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
+import { signInWithIdentifier } from './signIn'
 
 /**
  * Multi-account switching (Settings → Accounts).
@@ -76,18 +77,15 @@ export async function switchAccount(account: StoredAccount): Promise<void> {
  * Sign a NEW account in (without disturbing the current session) and
  * remember it for switching. Returns the added account's email.
  */
-export async function addAccount(email: string, password: string): Promise<string> {
+export async function addAccount(identifier: string, password: string): Promise<string> {
   // Throwaway, non-persisted client: signing in here must NOT replace
   // the live session. Never signOut on it (that would revoke the fresh
   // refresh token we are about to store) — just let it be collected.
   const temp = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
-  const { data, error } = await temp.auth.signInWithPassword({
-    email: email.trim(),
-    password,
-  })
-  if (error) throw error
+  await signInWithIdentifier(identifier, password, temp)
+  const { data } = await temp.auth.getSession()
   if (!data.session?.user?.email) throw new Error('Could not sign that account in')
   rememberAccount(data.session)
   return data.session.user.email

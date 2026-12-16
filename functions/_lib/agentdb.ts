@@ -125,6 +125,7 @@ export async function updateProfile(
   if (input.globalInstructions !== undefined && typeof input.globalInstructions !== 'string' && input.globalInstructions !== null) {
     throw new AgentError(400, { error: 'global_instructions must be a string or null' })
   }
+  if (input.globalInstructions === undefined) return getProfile(env, auth.userId)
   const text = typeof input.globalInstructions === 'string' ? input.globalInstructions.trim() : null
   if (text && text.length > 8000) {
     throw new AgentError(400, { error: 'global_instructions too long', message: 'max 8000 characters' })
@@ -689,6 +690,17 @@ export async function createDraft(
   return { ...post, caption_lint: captionLint((project as { caption_preset?: unknown }).caption_preset, tweets) }
 }
 
+async function existingTagNames(env: Env, postId: string): Promise<string[]> {
+  const { data, error } = await db(env)
+    .from('post_tags')
+    .select('tags(name)')
+    .eq('post_id', postId)
+  if (error) fail(error)
+  return ((data ?? []) as unknown as Array<{ tags: { name: string } | null }>)
+    .map((r) => r.tags?.name)
+    .filter((n): n is string => !!n)
+}
+
 export async function updateDraft(
   env: Env,
   auth: AgentAuth,
@@ -697,7 +709,15 @@ export async function updateDraft(
   patch: Partial<PostWrite>,
 ) {
   const existing = await getPost(env, auth.userId, id)
-  const status = assertDraftsOnly(patch.status)
+  // Agents edit drafts only: never demote an approved/published post by
+  // omitting status, and keep idea posts as ideas.
+  if (existing.status !== 'idea' && existing.status !== 'draft') {
+    throw new AgentError(403, {
+      error: 'agents_drafts_only',
+      message: `Agents cannot edit a post with status ${existing.status}. A human edits it in the web app.`,
+    })
+  }
+  const status = patch.status === undefined ? existing.status : assertDraftsOnly(patch.status)
   // a patch that omits `type` must keep the post's current type — otherwise
   // append_to_thread (which only sends tweets) silently turned every
   // article/artwork/quote into a plain post.
@@ -750,7 +770,7 @@ export async function updateDraft(
     p_content_text: contentText,
     p_content_hash: contentHash,
     p_tweets: tweets,
-    p_tag_names: patch.tagNames ?? ((existing.tag_names ?? []) as string[]),
+    p_tag_names: patch.tagNames ?? (await existingTagNames(env, id)),
     p_media: media,
     p_created_via: via,
     p_post_type: type,

@@ -129,16 +129,20 @@ async function flushSignQueue(): Promise<void> {
     for (const waiters of batch.values()) for (const w of waiters) w.reject(err)
   }
   try {
-    const res = await fetch('/api/media/sign-batch', {
-      method: 'POST',
-      headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keys }),
-    })
-    if (res.status === 404) throw new Error('no-batch-endpoint')
-    const body = (await res.json().catch(() => ({}))) as { urls?: Record<string, string>; error?: string }
-    if (!res.ok) throw new Error(body.error ?? `sign failed (${res.status})`)
+    const urls: Record<string, string> = {}
+    for (let i = 0; i < keys.length; i += 100) {
+      const res = await fetch('/api/media/sign-batch', {
+        method: 'POST',
+        headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys: keys.slice(i, i + 100) }),
+      })
+      if (res.status === 404) throw new Error('no-batch-endpoint')
+      const body = (await res.json().catch(() => ({}))) as { urls?: Record<string, string>; error?: string }
+      if (!res.ok) throw new Error(body.error ?? `sign failed (${res.status})`)
+      Object.assign(urls, body.urls ?? {})
+    }
     for (const [key, waiters] of batch) {
-      const url = body.urls?.[key]
+      const url = urls[key]
       if (url) for (const w of waiters) w.resolve(url)
       else for (const w of waiters) w.reject(new Error('could not sign asset'))
     }

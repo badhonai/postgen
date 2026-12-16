@@ -97,7 +97,8 @@ export default function DashboardPage() {
     if (!user || copyingAgent) return
     setCopyingAgent(true)
     try {
-      let text = sessionStorage.getItem('postgen_agent_pack')
+      const packKey = `postgen_agent_pack:${user.id}`
+      let text = sessionStorage.getItem(packKey)
       if (!text) {
         const { key } = await createKey.mutateAsync({
           name: 'Agent (one-paste)',
@@ -105,7 +106,7 @@ export default function DashboardPage() {
         })
         const origin = window.location.origin
         text = buildAgentSetupText(origin, key)
-        sessionStorage.setItem('postgen_agent_pack', text)
+        sessionStorage.setItem(packKey, text)
       }
       try {
         await navigator.clipboard.writeText(text)
@@ -117,7 +118,7 @@ export default function DashboardPage() {
         document.body.appendChild(ta)
         ta.focus()
         ta.select()
-        document.execCommand('copy')
+        if (!document.execCommand('copy')) throw new Error('copy failed')
         document.body.removeChild(ta)
       }
       setAgentCopied(true)

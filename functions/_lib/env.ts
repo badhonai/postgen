@@ -22,6 +22,8 @@ export type Env = {
   }
   SUPABASE_URL: string
   SUPABASE_SERVICE_ROLE_KEY: string
+  /** Optional anon/publishable key for server-side password grants. */
+  SUPABASE_ANON_KEY?: string
   /** Optional dedicated HMAC secret for signed media URLs. */
   MEDIA_URL_SECRET?: string
   /** Legacy HS256 secret — used as HMAC fallback if MEDIA_URL_SECRET unset. */

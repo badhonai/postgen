@@ -155,7 +155,7 @@ export default function PostForm({
     contentText: '', // filled by caller (normalize + hash)
     contentHash: '',
     media: attachments,
-    meta: type === 'quote' ? { source: source.trim(), comment: comment.trim() } : {},
+    meta: type === 'quote' ? { ...(initial?.meta ?? {}), source: source.trim(), comment: comment.trim() } : { ...(initial?.meta ?? {}) },
     createdVia: initial?.createdVia,
   })
 
