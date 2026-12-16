@@ -501,3 +501,61 @@ html[data-theme='dark'] {
 .pg-rem-text-rose { color: var(--rem-rose-text); }
 [data-theme='dark'] .pg-reminders .ring-white\/90,
 [data-theme='dark'] .pg-reminders .ring-white\/80 { --tw-ring-color: rgba(255, 255, 255, 0.14); }
+
+/* Chat (Shares): flat theme-aware surfaces, accent follows Settings.
+   No hard-coded blue/white, no glow. Status colour only in pills. */
+.pg-chat {
+  background: var(--chat-soft);
+  color: var(--color-ink);
+  --chat-surface: #ffffff;
+  --chat-soft: #f8fafc;
+  --chat-hover: #f1f5f9;
+  --chat-border: #e5e7eb;
+  --chat-border-soft: #eef0f3;
+  --chat-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --chat-mine: color-mix(in srgb, var(--accent-deeper) 72%, #17142f);
+  --chat-mine-soft: color-mix(in srgb, var(--accent) 14%, #ffffff);
+  --chat-mine-text: color-mix(in srgb, var(--accent-deeper) 68%, #17142f);
+  --chat-amber-bg: #fffbeb; --chat-amber-text: #b45309; --chat-amber-ring: #fde68a;
+  --chat-rose-bg: #fff1f2; --chat-rose-text: #be123c; --chat-rose-ring: #fecdd3;
+  --chat-green-bg: color-mix(in srgb, var(--accent) 12%, #ffffff);
+  --chat-green-text: color-mix(in srgb, var(--accent-deeper) 70%, #17142f);
+}
+[data-theme='dark'] .pg-chat {
+  background: var(--chat-soft);
+  color: var(--color-ink);
+  --chat-surface: #232046;
+  --chat-soft: rgba(255, 255, 255, 0.05);
+  --chat-hover: rgba(255, 255, 255, 0.09);
+  --chat-border: rgba(255, 255, 255, 0.12);
+  --chat-border-soft: rgba(255, 255, 255, 0.08);
+  --chat-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --chat-mine: color-mix(in srgb, var(--accent-deeper) 62%, #17142f);
+  --chat-mine-soft: color-mix(in srgb, var(--accent) 18%, #232046);
+  --chat-mine-text: var(--accent-strong);
+  --chat-amber-bg: rgba(120, 84, 20, 0.35); --chat-amber-text: #fcd34d; --chat-amber-ring: rgba(251, 191, 36, 0.3);
+  --chat-rose-bg: rgba(122, 36, 62, 0.35); --chat-rose-text: #fda4af; --chat-rose-ring: rgba(251, 113, 133, 0.3);
+  --chat-green-bg: color-mix(in srgb, var(--accent) 18%, #232046);
+  --chat-green-text: var(--accent-strong);
+}
+.pg-chat-bar { background: var(--chat-surface); border-color: var(--chat-border); color: var(--color-ink); }
+.pg-chat-surface { color: var(--color-ink); background: var(--chat-surface); border: 1px solid var(--chat-border); box-shadow: var(--chat-shadow); }
+.pg-chat-row { color: var(--color-ink); background: var(--chat-surface); border: 1px solid var(--chat-border-soft); box-shadow: var(--chat-shadow); }
+.pg-chat-row:hover { background: var(--chat-hover); }
+.pg-chat-soft { color: var(--color-ink); background: var(--chat-soft); border: 1px solid var(--chat-border-soft); }
+.pg-chat-popover { color: var(--color-ink); background: var(--chat-surface); border: 1px solid var(--chat-border); box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14); }
+.pg-chat-mine { background: var(--chat-mine); color: #ffffff; border: 1px solid transparent; }
+.pg-chat-theirs { background: var(--chat-surface); color: var(--color-ink); border: 1px solid var(--chat-border-soft); }
+.pg-chat-mine-soft { background: var(--chat-mine-soft); color: var(--chat-mine-text); border: 1px solid var(--chat-border-soft); }
+.pg-chat-accent-text { color: var(--chat-mine-text); }
+.pg-chat-accent-btn { background: var(--chat-mine); color: #ffffff; }
+.pg-chat-divider { border-color: var(--chat-border-soft); }
+.pg-chat-pill-amber { background: var(--chat-amber-bg); color: var(--chat-amber-text); border: 1px solid var(--chat-amber-ring); }
+.pg-chat-pill-rose { background: var(--chat-rose-bg); color: var(--chat-rose-text); border: 1px solid var(--chat-rose-ring); }
+.pg-chat-pill-green { background: var(--chat-green-bg); color: var(--chat-green-text); border: 1px solid var(--chat-border-soft); }
+.pg-chat-input { background: var(--chat-soft); border: 1px solid var(--chat-border-soft); }
+.pg-chat-input:focus-within { background: var(--chat-surface); border-color: var(--chat-border); }
+.pg-chat-chip { background: var(--chat-surface); border: 1px solid var(--chat-border-soft); color: var(--color-ink-soft); }
+.pg-chat-chip:hover { background: var(--chat-hover); color: var(--color-ink); }
+.pg-chat-chip-active { background: var(--chat-mine); border: 1px solid transparent; color: #ffffff; }
+.pg-chat-tab-active { background: var(--chat-surface); color: var(--color-ink); border: 1px solid var(--chat-border-soft); box-shadow: var(--chat-shadow); }

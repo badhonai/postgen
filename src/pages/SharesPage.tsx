@@ -87,20 +87,6 @@ function formatDayHeader(iso: string): string {
   }
 }
 
-function getAvatarGradient(key: string): string {
-  const gradients = [
-    'from-blue-500 to-indigo-600',
-    'from-violet-500 to-purple-600',
-    'from-pink-500 to-rose-600',
-    'from-amber-400 to-orange-500',
-    'from-emerald-400 to-teal-600',
-    'from-cyan-400 to-blue-500',
-  ]
-  let hash = 0
-  for (let i = 0; i < key.length; i++) hash = key.charCodeAt(i) + ((hash << 5) - hash)
-  return gradients[Math.abs(hash) % gradients.length]
-}
-
 function compressImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -186,7 +172,7 @@ const KNOWN_TWITTER_HANDLES: Record<string, string> = {
 function CollaboratorAvatar({
   nameOrEmail,
   size = 'md',
-  showOnline = true,
+  showOnline = false,
   xUsername,
 }: {
   nameOrEmail: string
@@ -206,7 +192,6 @@ function CollaboratorAvatar({
   ).replace(/^@/, '').trim()
 
   const initial = (nameOrEmail.trim()[0] || 'U').toUpperCase()
-  const gradient = getAvatarGradient(nameOrEmail)
 
   const sizeClasses = {
     sm: 'h-7 w-7 text-xs font-bold',
@@ -241,9 +226,8 @@ function CollaboratorAvatar({
       ) : (
         <div
           className={cn(
-            'flex items-center justify-center rounded-full bg-gradient-to-tr text-white shadow-sm ring-1 ring-black/5 select-none',
+            'pg-chat-accent-btn flex items-center justify-center rounded-full select-none',
             sizeClasses,
-            gradient,
           )}
         >
           {initial}
@@ -255,7 +239,7 @@ function CollaboratorAvatar({
             'absolute rounded-full bg-emerald-500 ring-white',
             dotClasses,
           )}
-          title="Active now"
+          title="Online status is not tracked"
         />
       ) : null}
     </div>
@@ -307,13 +291,14 @@ function ShareBubbleCard({
       className="group relative my-1"
       onMouseEnter={() => setShowToolbar(true)}
       onMouseLeave={() => setShowToolbar(false)}
+      onClick={() => setShowToolbar((v) => !v)}
     >
       {/* Floating Toolbar on Hover */}
       {showToolbar ? (
         <div
           className={cn(
-            'absolute -top-8 z-20 flex items-center gap-0.5 rounded-full bg-white/95 px-2 py-1 shadow-lg ring-1 ring-black/10 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100',
-            isMe ? 'right-0' : 'left-0',
+            'pg-chat-popover mb-1 flex w-fit items-center gap-0.5 rounded-full px-1 py-0.5',
+            isMe ? 'ml-auto' : 'mr-auto',
           )}
         >
           {REACTION_EMOJIS.slice(0, 5).map((emoji) => (
@@ -321,17 +306,17 @@ function ShareBubbleCard({
               key={emoji}
               type="button"
               onClick={() => onToggleReaction(emoji)}
-              className="p-1 text-sm transition hover:scale-130 active:scale-110"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-base transition active:scale-95"
             >
               {emoji}
             </button>
           ))}
-          <div className="mx-1 h-3.5 w-px bg-black/10" />
+          <div className="mx-0.5 h-5 w-px bg-ink/10" />
           <button
             type="button"
             onClick={onReply}
             title="Reply"
-            className="p-1 text-xs text-ink-soft hover:text-ink hover:scale-110"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-sm text-ink-soft hover:text-ink active:scale-95"
           >
             ↩️
           </button>
@@ -341,20 +326,17 @@ function ShareBubbleCard({
       <div
         className={cn(
           'overflow-hidden rounded-[22px] border text-left shadow-sm transition',
-          isMe
-            ? 'border-blue-400/30 bg-gradient-to-br from-blue-600 to-indigo-700 text-white'
-            : 'border-black/5 bg-white/95 text-ink',
+          isMe ? 'pg-chat-mine' : 'pg-chat-theirs',
         )}
       >
         {/* Card Header Tag */}
         <div
           className={cn(
             'flex items-center justify-between border-b px-4 py-2.5',
-            isMe ? 'border-white/15 bg-white/10' : 'border-black/5 bg-black/[0.02]',
+            isMe ? 'border-white/15 bg-white/10' : 'pg-chat-divider bg-black/[0.02] dark:bg-white/[0.03]',
           )}
         >
           <div className="flex items-center gap-1.5">
-            <span className="text-sm">{ITEM_ICON[share.item_type]}</span>
             <span
               className={cn(
                 'text-[11px] font-black tracking-wider uppercase',
@@ -368,17 +350,7 @@ function ShareBubbleCard({
           <span
             className={cn(
               'rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide',
-              share.status === 'accepted'
-                ? isMe
-                  ? 'bg-emerald-400 text-emerald-950 font-black'
-                  : 'bg-emerald-100 text-emerald-800'
-                : share.status === 'declined'
-                  ? isMe
-                    ? 'bg-rose-400 text-rose-950 font-black'
-                    : 'bg-rose-100 text-rose-800'
-                  : isMe
-                    ? 'bg-amber-300 text-amber-950 font-black'
-                    : 'bg-amber-100 text-amber-800',
+              share.status === 'accepted' ? 'pg-chat-pill-green' : share.status === 'declined' ? 'pg-chat-pill-rose' : 'pg-chat-pill-amber',
             )}
           >
             {share.status}
@@ -391,7 +363,7 @@ function ShareBubbleCard({
             <p
               className={cn(
                 'text-xs font-semibold leading-relaxed italic border-l-2 pl-2.5 my-1',
-                isMe ? 'border-white/40 text-white/90' : 'border-blue-500 text-ink',
+                isMe ? 'border-white/40 text-white/90' : 'border-current text-ink',
               )}
             >
               "{share.message}"
@@ -400,9 +372,9 @@ function ShareBubbleCard({
 
           <div>
             <h4 className="text-sm font-black leading-snug break-words">{share.title || `Untitled ${SHARE_ITEM_LABEL[share.item_type].toLowerCase()}`}</h4>
-            <p className={cn('mt-1 text-xs leading-relaxed line-clamp-3', isMe ? 'text-white/80' : 'text-ink-soft')}>
-              {excerpt(share)}
-            </p>
+            {!postPayload?.tweets?.length && !promptPayload?.prompt ? (
+              <p className={cn('mt-1 text-xs leading-relaxed', isMe ? 'text-white/80' : 'text-ink-soft')}>{excerpt(share)}</p>
+            ) : null}
           </div>
 
           {/* Twitter / Post Preview Box */}
@@ -410,7 +382,7 @@ function ShareBubbleCard({
             <div
               className={cn(
                 'rounded-xl p-3 text-xs',
-                isMe ? 'bg-black/20 text-white ring-1 ring-white/10' : 'bg-black/5 text-ink ring-1 ring-black/5',
+                isMe ? 'bg-black/20 text-white ring-1 ring-white/10' : 'pg-chat-soft text-ink',
               )}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase opacity-75 mb-1">
@@ -418,7 +390,7 @@ function ShareBubbleCard({
                 <span>•</span>
                 <span>{postPayload.tweets.length} {postPayload.tweets.length === 1 ? 'tweet' : 'tweets'}</span>
               </div>
-              <p className="font-mono text-[11px] leading-relaxed line-clamp-2">
+              <p className="font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">
                 {postPayload.tweets[0]}
               </p>
             </div>
@@ -428,8 +400,8 @@ function ShareBubbleCard({
           {promptPayload && promptPayload.prompt ? (
             <div
               className={cn(
-                'rounded-xl p-2.5 font-mono text-[11px] leading-relaxed line-clamp-2',
-                isMe ? 'bg-black/20 text-white/90 ring-1 ring-white/10' : 'bg-black/5 text-ink ring-1 ring-black/5',
+                'rounded-xl p-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap',
+                isMe ? 'bg-black/20 text-white/90 ring-1 ring-white/10' : 'pg-chat-soft text-ink',
               )}
             >
               {promptPayload.prompt}
@@ -438,7 +410,7 @@ function ShareBubbleCard({
 
           {/* Action Row for Received Pending Shares */}
           {!isMe && isPending ? (
-            <div className="mt-3 pt-3 border-t border-black/8 space-y-2">
+            <div className="pg-chat-divider mt-3 space-y-2 border-t pt-3">
               {share.item_type === 'post' ? (
                 <div>
                   <label className="block text-[10px] font-extrabold text-ink-soft uppercase tracking-wide mb-1">
@@ -459,7 +431,7 @@ function ShareBubbleCard({
                 </div>
               ) : null}
 
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-relaxed font-bold text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/30">
+              <p className="pg-chat-pill-amber rounded-xl px-3 py-2 text-[11px] leading-relaxed font-bold">
                 {willUpdate
                   ? 'You imported this before. Accepting updates your existing copy in place, so local edits to that copy may be overwritten.'
                   : 'If you already have a copy of this, accepting updates it in place instead of making a duplicate.'}
@@ -487,12 +459,12 @@ function ShareBubbleCard({
 
           {/* Open Link for Accepted Shares */}
           {share.status === 'accepted' && openLink(share) ? (
-            <div className="pt-2 border-t border-black/5">
+            <div className="pg-chat-divider border-t pt-2">
               <Link
                 to={openLink(share)!}
                 className={cn(
                   'inline-flex items-center gap-1.5 text-xs font-extrabold transition hover:underline',
-                  isMe ? 'text-white' : 'text-blue-600',
+                  isMe ? 'text-white' : 'pg-chat-accent-text',
                 )}
               >
                 <span>Open in PostGen</span>
@@ -503,6 +475,9 @@ function ShareBubbleCard({
         </div>
       </div>
 
+      <p className={cn('mt-1 px-1 text-[11px] font-bold text-ink-soft', isMe ? 'text-right' : 'text-left')}>
+        {formatDayHeader(share.created_at)} · {formatMessageTime(share.created_at)}
+      </p>
       {/* Reaction Badges */}
       {Object.entries(reactions).length > 0 ? (
         <div className={cn('flex flex-wrap gap-1 mt-1 px-1', isMe ? 'justify-end' : 'justify-start')}>
@@ -515,10 +490,8 @@ function ShareBubbleCard({
                 type="button"
                 onClick={() => onToggleReaction(emoji)}
                 className={cn(
-                  'flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold shadow-xs transition active:scale-95',
-                  hasReacted
-                    ? 'bg-blue-100 text-blue-800 ring-1 ring-blue-400'
-                    : 'bg-white text-ink ring-1 ring-black/10 hover:bg-black/5',
+                  'flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-extrabold transition active:scale-95',
+                  hasReacted ? 'pg-chat-mine-soft' : 'pg-chat-chip',
                 )}
                 title={users.join(', ')}
               >
@@ -586,13 +559,14 @@ function MessengerMessageBubble({
       )}
       onMouseEnter={() => setShowToolbar(true)}
       onMouseLeave={() => setShowToolbar(false)}
+      onClick={() => setShowToolbar((v) => !v)}
     >
       {/* Floating Toolbar on Hover */}
       {showToolbar ? (
         <div
           className={cn(
-            'absolute -top-8 z-20 flex items-center gap-0.5 rounded-full bg-white/95 px-2 py-1 shadow-lg ring-1 ring-black/10 backdrop-blur-md animate-in fade-in zoom-in-95 duration-100',
-            isMe ? 'right-0' : 'left-0',
+            'pg-chat-popover mb-1 flex w-fit items-center gap-0.5 rounded-full px-1 py-0.5',
+            isMe ? 'ml-auto' : 'mr-auto',
           )}
         >
           {REACTION_EMOJIS.slice(0, 5).map((emoji) => (
@@ -600,17 +574,17 @@ function MessengerMessageBubble({
               key={emoji}
               type="button"
               onClick={() => onToggleReaction(emoji)}
-              className="p-1 text-sm transition hover:scale-130 active:scale-110"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-base transition active:scale-95"
             >
               {emoji}
             </button>
           ))}
-          <div className="mx-1 h-3.5 w-px bg-black/10" />
+          <div className="mx-0.5 h-5 w-px bg-ink/10" />
           <button
             type="button"
             onClick={onReply}
             title="Reply"
-            className="p-1 text-xs text-ink-soft hover:text-ink hover:scale-110"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-sm text-ink-soft hover:text-ink active:scale-95"
           >
             ↩️
           </button>
@@ -618,7 +592,7 @@ function MessengerMessageBubble({
             type="button"
             onClick={onCopy}
             title="Copy text"
-            className="p-1 text-xs text-ink-soft hover:text-ink hover:scale-110"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-sm text-ink-soft hover:text-ink active:scale-95"
           >
             📋
           </button>
@@ -627,7 +601,7 @@ function MessengerMessageBubble({
               type="button"
               onClick={onDelete}
               title="Delete message"
-              className="p-1 text-xs text-rose-500 hover:text-rose-700 hover:scale-110"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-sm active:scale-95"
             >
               🗑️
             </button>
@@ -640,9 +614,7 @@ function MessengerMessageBubble({
         <div
           className={cn(
             'mb-1 flex max-w-[min(280px,78vw)] items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold opacity-80',
-            isMe
-              ? 'bg-blue-800/40 text-white self-end'
-              : 'bg-black/5 text-ink self-start',
+            isMe ? 'pg-chat-mine-soft self-end' : 'pg-chat-soft text-ink self-start',
           )}
         >
           <span className="text-[10px]">↳</span>
@@ -676,9 +648,7 @@ function MessengerMessageBubble({
           className={cn(
             'max-w-[min(300px,78vw)] px-3.5 py-2 text-sm leading-relaxed font-semibold shadow-xs transition sm:max-w-[340px]',
             cornerRounding,
-            isMe
-              ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 text-white'
-              : 'bg-white/95 text-ink ring-1 ring-black/5',
+            isMe ? 'pg-chat-mine' : 'pg-chat-theirs',
           )}
         >
           <p className="whitespace-pre-wrap break-words">{message.text}</p>
@@ -688,12 +658,12 @@ function MessengerMessageBubble({
       {/* Delivery Receipt / Timestamp info */}
       <div
         className={cn(
-          'flex items-center gap-1 px-1 text-[10px] font-bold text-ink-soft opacity-60 mt-0.5',
+          'mt-0.5 flex items-center gap-1 px-1 text-[11px] font-bold text-ink-soft',
           isMe ? 'justify-end' : 'justify-start',
         )}
       >
         <span>{formatMessageTime(message.createdAt)}</span>
-        {isMe ? <span title="Delivered">✓✓</span> : null}
+        
       </div>
 
       {/* Reactions Bar under bubble */}
@@ -708,10 +678,8 @@ function MessengerMessageBubble({
                 type="button"
                 onClick={() => onToggleReaction(emoji)}
                 className={cn(
-                  'flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold shadow-xs transition active:scale-95',
-                  hasReacted
-                    ? 'bg-blue-100 text-blue-800 ring-1 ring-blue-400'
-                    : 'bg-white text-ink ring-1 ring-black/10 hover:bg-black/5',
+                  'flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-extrabold transition active:scale-95',
+                  hasReacted ? 'pg-chat-mine-soft' : 'pg-chat-chip',
                 )}
                 title={users.join(', ')}
               >
@@ -722,100 +690,6 @@ function MessengerMessageBubble({
           })}
         </div>
       ) : null}
-    </div>
-  )
-}
-
-/**
- * Messenger Call Simulation Modal (Voice / Video)
- */
-function CallSimulationModal({
-  contactEmail,
-  displayName,
-  type = 'voice',
-  xUsername,
-  onClose,
-}: {
-  contactEmail: string
-  displayName: string
-  type: 'voice' | 'video'
-  xUsername?: string
-  onClose: () => void
-}) {
-  const [callDuration, setCallDuration] = useState(0)
-  const [isMuted, setIsMuted] = useState(false)
-  const [isSpeaker, setIsSpeaker] = useState(true)
-
-  useEffect(() => {
-    const timer = setInterval(() => setCallDuration((d) => d + 1), 1000)
-    return () => clearInterval(timer)
-  }, [])
-
-  const formatTimer = (s: number) => {
-    const mins = Math.floor(s / 60)
-    const secs = s % 60
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="flex w-full max-w-sm flex-col items-center justify-between rounded-3xl bg-gradient-to-b from-slate-900 via-slate-900 to-black p-8 text-white shadow-2xl min-h-[460px]">
-        {/* Call Info Header */}
-        <div className="text-center space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-            PostGen {type === 'voice' ? 'Encrypted Audio' : 'Video'} Call
-          </span>
-          <h3 className="text-2xl font-black mt-2">{displayName}</h3>
-          <p className="text-xs font-semibold text-white/60">{contactEmail}</p>
-          <p className="text-sm font-mono font-bold text-white/80 pt-1">
-            {callDuration < 3 ? 'Ringing…' : formatTimer(callDuration)}
-          </p>
-        </div>
-
-        {/* Center Pulsing Avatar */}
-        <div className="relative my-8">
-          <div className="absolute -inset-4 rounded-full bg-blue-500/20 animate-ping" />
-          <div className="absolute -inset-2 rounded-full bg-blue-500/30" />
-          <CollaboratorAvatar nameOrEmail={contactEmail} size="xl" showOnline={false} xUsername={xUsername} />
-        </div>
-
-        {/* Call Controls */}
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => setIsMuted(!isMuted)}
-            className={cn(
-              'flex h-12 w-12 items-center justify-center rounded-full text-lg shadow-lg transition active:scale-90',
-              isMuted ? 'bg-rose-500 text-white' : 'bg-white/20 text-white hover:bg-white/30',
-            )}
-            title="Mute microphone"
-          >
-            {isMuted ? '🔇' : '🎤'}
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-2xl text-white shadow-xl transition hover:bg-rose-700 active:scale-95"
-            title="End call"
-          >
-            📞
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsSpeaker(!isSpeaker)}
-            className={cn(
-              'flex h-12 w-12 items-center justify-center rounded-full text-lg shadow-lg transition active:scale-90',
-              isSpeaker ? 'bg-blue-600 text-white' : 'bg-white/20 text-white hover:bg-white/30',
-            )}
-            title="Speaker"
-          >
-            🔊
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -854,7 +728,7 @@ function CollaboratorDetailsSheet({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-sm flex-col bg-white p-5 shadow-2xl animate-in slide-in-from-right duration-200 overflow-y-auto"
+        className="pg-chat-surface flex h-full w-full max-w-sm flex-col overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -879,7 +753,7 @@ function CollaboratorDetailsSheet({
               href={`https://x.com/${xUsername.replace(/^@/, '')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-black/5 px-3 py-1 text-xs font-extrabold text-ink hover:bg-black/10 transition"
+              className="pg-chat-chip mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-extrabold transition"
             >
               <span>𝕏 @{xUsername.replace(/^@/, '')}</span>
             </a>
@@ -890,8 +764,8 @@ function CollaboratorDetailsSheet({
               type="button"
               onClick={onTogglePin}
               className={cn(
-                'flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold transition',
-                isPinned ? 'bg-amber-100 text-amber-900' : 'bg-black/5 text-ink hover:bg-black/10',
+                'flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-extrabold transition',
+                isPinned ? 'pg-chat-pill-amber' : 'pg-chat-chip',
               )}
             >
               <span>{isPinned ? '★ Pinned' : '☆ Pin Chat'}</span>
@@ -909,8 +783,8 @@ function CollaboratorDetailsSheet({
               type="button"
               onClick={() => setActiveTab('posts')}
               className={cn(
-                'flex-1 rounded-full py-1.5 text-xs font-extrabold capitalize transition',
-                activeTab === 'posts' ? 'bg-white text-ink shadow-xs' : 'text-ink-soft',
+                'min-h-11 flex-1 rounded-full text-xs font-extrabold capitalize transition',
+                activeTab === 'posts' ? 'pg-chat-tab-active' : 'text-ink-soft',
               )}
             >
               Posts ({posts.length})
@@ -919,8 +793,8 @@ function CollaboratorDetailsSheet({
               type="button"
               onClick={() => setActiveTab('prompts')}
               className={cn(
-                'flex-1 rounded-full py-1.5 text-xs font-extrabold capitalize transition',
-                activeTab === 'prompts' ? 'bg-white text-ink shadow-xs' : 'text-ink-soft',
+                'min-h-11 flex-1 rounded-full text-xs font-extrabold capitalize transition',
+                activeTab === 'prompts' ? 'pg-chat-tab-active' : 'text-ink-soft',
               )}
             >
               Prompts ({prompts.length})
@@ -929,8 +803,8 @@ function CollaboratorDetailsSheet({
               type="button"
               onClick={() => setActiveTab('projects')}
               className={cn(
-                'flex-1 rounded-full py-1.5 text-xs font-extrabold capitalize transition',
-                activeTab === 'projects' ? 'bg-white text-ink shadow-xs' : 'text-ink-soft',
+                'min-h-11 flex-1 rounded-full text-xs font-extrabold capitalize transition',
+                activeTab === 'projects' ? 'pg-chat-tab-active' : 'text-ink-soft',
               )}
             >
               Projects ({projects.length})
@@ -943,7 +817,7 @@ function CollaboratorDetailsSheet({
                 <p className="text-xs font-semibold text-ink-soft text-center py-4">No shared posts yet</p>
               ) : (
                 posts.map((s) => (
-                  <div key={s.id} className="rounded-xl bg-black/[0.03] p-2.5 text-xs">
+                  <div key={s.id} className="pg-chat-soft rounded-xl p-2.5 text-xs">
                     <p className="font-extrabold text-ink truncate">{s.title}</p>
                     <p className="text-[11px] text-ink-soft truncate">{excerpt(s)}</p>
                   </div>
@@ -956,7 +830,7 @@ function CollaboratorDetailsSheet({
                 <p className="text-xs font-semibold text-ink-soft text-center py-4">No shared prompts yet</p>
               ) : (
                 prompts.map((s) => (
-                  <div key={s.id} className="rounded-xl bg-black/[0.03] p-2.5 text-xs">
+                  <div key={s.id} className="pg-chat-soft rounded-xl p-2.5 text-xs">
                     <p className="font-extrabold text-ink truncate">{s.title}</p>
                     <p className="text-[11px] text-ink-soft truncate">{excerpt(s)}</p>
                   </div>
@@ -969,7 +843,7 @@ function CollaboratorDetailsSheet({
                 <p className="text-xs font-semibold text-ink-soft text-center py-4">No shared projects yet</p>
               ) : (
                 projects.map((s) => (
-                  <div key={s.id} className="rounded-xl bg-black/[0.03] p-2.5 text-xs">
+                  <div key={s.id} className="pg-chat-soft rounded-xl p-2.5 text-xs">
                     <p className="font-extrabold text-ink truncate">{s.title}</p>
                     <p className="text-[11px] text-ink-soft truncate">{excerpt(s)}</p>
                   </div>
@@ -984,7 +858,7 @@ function CollaboratorDetailsSheet({
           <Button
             variant="ghost"
             onClick={onClearHistory}
-            className="w-full text-xs font-extrabold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            className="min-h-11 w-full text-xs font-extrabold"
           >
             Clear Conversation History
           </Button>
@@ -1078,7 +952,6 @@ export default function SharesPage() {
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
   const [emojiDrawerOpen, setEmojiDrawerOpen] = useState(false)
   const [quickRepliesOpen, setQuickRepliesOpen] = useState(false)
-  const [callingState, setCallingState] = useState<{ type: 'voice' | 'video' } | null>(null)
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [inChatSearchOpen, setInChatSearchOpen] = useState(false)
@@ -1613,11 +1486,6 @@ export default function SharesPage() {
     }
   }
 
-  // Messenger Thumbs Up 👍
-  const handleSendThumbsUp = () => {
-    void handleSend('👍')
-  }
-
   // Handle Accept share
   const handleAccept = async (share: Share) => {
     if (
@@ -1661,19 +1529,19 @@ export default function SharesPage() {
   }
 
   return (
-    <main className="pg-shell min-h-dvh flex flex-col">
+    <main className="pg-shell pg-chat flex min-h-dvh flex-col">
       {/* ═══════════════════════════════════════════════════════════════════
           VIEW 1: ACTIVE CHAT CONVERSATION (Messenger Interface)
           ═══════════════════════════════════════════════════════════════════ */}
       {activeContactEmail ? (
-        <div className="flex flex-col flex-1 h-dvh max-w-[500px] w-full mx-auto bg-slate-50/70 border-x border-black/5 shadow-2xl">
+        <div className="pg-chat-divider mx-auto flex h-dvh w-full max-w-[500px] flex-1 flex-col border-x">
           {/* Top Messenger App Bar */}
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-black/8 bg-white/95 px-3 py-2.5 backdrop-blur-md">
+          <header className="pg-chat-bar sticky top-0 z-30 flex items-center justify-between border-b px-2 py-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => selectContact(null)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/5 active:scale-95"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-ink/5 active:scale-95"
                 title="Back to Chats"
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1691,10 +1559,9 @@ export default function SharesPage() {
                   <h3 className="truncate text-sm font-black text-ink leading-tight">
                     {activeContact?.displayName || activeContactEmail.split('@')[0]}
                   </h3>
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-600">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Active now</span>
-                  </div>
+                  <p className="truncate text-[11px] font-bold text-ink-soft">
+                    {activeContact?.xUsername ? `@${activeContact.xUsername.replace(/^@/, '')}` : activeContactEmail}
+                  </p>
                 </div>
               </button>
             </div>
@@ -1707,25 +1574,7 @@ export default function SharesPage() {
                 className="flex h-11 w-11 items-center justify-center rounded-full text-ink-soft hover:bg-black/5 hover:text-ink active:scale-95"
                 title="Search in conversation"
               >
-                🔍
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCallingState({ type: 'voice' })}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-blue-600 hover:bg-blue-50 active:scale-95"
-                title="Audio Call"
-              >
-                📞
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCallingState({ type: 'video' })}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-blue-600 hover:bg-blue-50 active:scale-95"
-                title="Video Call"
-              >
-                📹
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
               </button>
 
               <button
@@ -1734,14 +1583,14 @@ export default function SharesPage() {
                 className="flex h-11 w-11 items-center justify-center rounded-full text-ink-soft hover:bg-black/5 hover:text-ink active:scale-95"
                 title="Conversation info"
               >
-                ℹ️
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
               </button>
             </div>
           </header>
 
           {/* Inline In-Chat Search Bar */}
           {inChatSearchOpen ? (
-            <div className="flex items-center gap-2 border-b border-black/5 bg-white px-3 py-2 animate-in slide-in-from-top duration-150">
+            <div className="pg-chat-bar flex items-center gap-2 border-b px-3 py-2">
               <Input
                 placeholder="Search messages in this chat…"
                 value={inChatSearchQuery}
@@ -1776,18 +1625,18 @@ export default function SharesPage() {
           <div className="flex-1 overflow-y-auto px-3 pt-10 pb-4 space-y-2 sm:px-4">
             {/* Sticky Accept All Pending Banner */}
             {pendingReceivedShares.length > 0 ? (
-              <div className="sticky top-0 z-20 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50/95 p-3 ring-1 ring-amber-200/90 shadow-md backdrop-blur-md animate-in fade-in duration-150 dark:bg-amber-500/10 dark:ring-amber-400/30">
+              <div className="pg-chat-pill-amber sticky top-0 z-20 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 text-white font-black text-sm shrink-0">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-current/10 text-sm font-black">
                     ⚡
                   </span>
                   <div className="min-w-0">
-                    <h4 className="text-xs font-black text-amber-950 dark:text-amber-100">
+                    <h4 className="text-xs font-black">
                       {pendingReceivedShares.length === 1
                         ? '1 Pending Share to Import'
                         : `${pendingReceivedShares.length} Pending Shares to Import`}
                     </h4>
-                    <p className="text-[10px] font-bold text-amber-800/80 dark:text-amber-200/80">
+                    <p className="text-[11px] font-bold opacity-80">
                       {pendingReceivedShares.map((s) => s.title).join(' · ')}
                     </p>
                   </div>
@@ -1796,7 +1645,7 @@ export default function SharesPage() {
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
                   <Button
                     variant="accent"
-                    className="min-h-11 px-3 text-[11px] font-black shadow-xs bg-amber-500 hover:bg-amber-600 text-white"
+                    className="min-h-11 px-3 text-[11px] font-black"
                     disabled={acceptAllBusy}
                     onClick={handleAcceptAll}
                   >
@@ -1824,25 +1673,12 @@ export default function SharesPage() {
                 <p className="mt-1 text-xs font-semibold text-ink-soft max-w-[240px]">
                   Send a message, draft, prompt, or project to start collaborating.
                 </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSend('Wave 👋')}
-                    className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-ink shadow-xs ring-1 ring-black/10 hover:bg-black/5 active:scale-95"
-                  >
-                    Say Hello 👋
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickerTab('post')
-                      setAttachmentPickerOpen(true)
-                    }}
-                    className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 active:scale-95"
-                  >
-                    💬 Share Post
-                  </button>
-                </div>
+                <Button
+                  className="mt-4 min-h-11 text-xs font-extrabold"
+                  onClick={() => { setPickerTab('post'); setAttachmentPickerOpen(true) }}
+                >
+                  Share a post
+                </Button>
               </div>
             ) : null}
 
@@ -1863,7 +1699,7 @@ export default function SharesPage() {
                   {/* Date Header Divider */}
                   {showDateHeader ? (
                     <div className="my-4 flex items-center justify-center">
-                      <span className="rounded-full bg-black/5 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink-soft select-none">
+                      <span className="pg-chat-soft rounded-full px-3 py-1 text-[10px] font-black tracking-wider text-ink-soft uppercase select-none">
                         {formatDayHeader(item.createdAt)}
                       </span>
                     </div>
@@ -1947,7 +1783,7 @@ export default function SharesPage() {
           {/* ═══════════════════════════════════════════════════════════════
               MESSENGER COMPOSER
               ═══════════════════════════════════════════════════════════════ */}
-          <div className="sticky bottom-0 z-20 border-t border-black/8 bg-white/95 backdrop-blur-md p-2.5">
+          <div className="pg-chat-bar sticky bottom-0 z-20 border-t p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             {/* Quick Replies Shelf */}
             {quickRepliesOpen ? (
               <div className="mb-2 flex flex-wrap gap-1.5 animate-in slide-in-from-bottom-2 duration-100">
@@ -1959,7 +1795,7 @@ export default function SharesPage() {
                       void handleSend(q)
                       setQuickRepliesOpen(false)
                     }}
-                    className="rounded-full bg-blue-50 px-3 py-1 text-xs font-extrabold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 active:scale-95"
+                    className="pg-chat-mine-soft flex min-h-11 items-center rounded-full px-3 text-xs font-extrabold active:scale-95"
                   >
                     {q}
                   </button>
@@ -1969,7 +1805,7 @@ export default function SharesPage() {
 
             {/* Emoji Tray Shelf */}
             {emojiDrawerOpen ? (
-              <div className="mb-2 flex items-center gap-2 rounded-2xl bg-black/5 p-2 animate-in slide-in-from-bottom-2 duration-100">
+              <div className="pg-chat-soft pg-scroll mb-2 flex items-center gap-1 overflow-x-auto rounded-2xl p-1.5">
                 {['❤️', '🔥', '👍', '😂', '🚀', '✨', '👏', '💡', '💯', '🙌', '🎉', '⚡'].map((emoji) => (
                   <button
                     key={emoji}
@@ -1977,7 +1813,7 @@ export default function SharesPage() {
                     onClick={() => {
                       setTextDraft((t) => t + emoji)
                     }}
-                    className="text-xl transition hover:scale-130 active:scale-110"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl transition active:scale-95"
                   >
                     {emoji}
                   </button>
@@ -1987,7 +1823,7 @@ export default function SharesPage() {
 
             {/* Replying-To Banner */}
             {replyingTo ? (
-              <div className="mb-2 flex items-center justify-between rounded-xl bg-black/5 px-3 py-1.5 text-xs">
+              <div className="pg-chat-soft mb-2 flex min-h-11 items-center justify-between rounded-xl px-3 text-xs">
                 <div className="flex items-center gap-1.5 truncate">
                   <span className="font-extrabold text-ink">Replying to {replyingTo.sender}:</span>
                   <span className="truncate italic text-ink-soft">"{replyingTo.snippet}"</span>
@@ -1995,7 +1831,7 @@ export default function SharesPage() {
                 <button
                   type="button"
                   onClick={() => setReplyingTo(null)}
-                  className="font-bold text-ink-soft hover:text-ink px-1"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-ink-soft hover:text-ink"
                 >
                   ✕
                 </button>
@@ -2005,12 +1841,12 @@ export default function SharesPage() {
             {/* Staged Multiple Attachments Chips */}
             {selectedAttachments.length > 0 ? (
               <div className="mb-2 space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-blue-900 px-1">
+                <div className="flex items-center justify-between px-1 text-[11px] font-extrabold text-ink">
                   <span>📎 Attached ({selectedAttachments.length})</span>
                   <button
                     type="button"
                     onClick={() => setSelectedAttachments([])}
-                    className="text-blue-600 hover:text-blue-900 underline text-[10px]"
+                    className="pg-chat-accent-text flex min-h-11 items-center px-2 text-[11px] font-bold underline"
                   >
                     Clear all
                   </button>
@@ -2019,19 +1855,19 @@ export default function SharesPage() {
                   {selectedAttachments.map((att) => (
                     <div
                       key={`${att.itemType}:${att.itemId}`}
-                      className="flex items-center gap-1.5 shrink-0 rounded-xl bg-blue-50 px-2.5 py-1 text-xs ring-1 ring-blue-200"
+                      className="pg-chat-mine-soft flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs"
                     >
                       <span>{ITEM_ICON[att.itemType]}</span>
-                      <span className="font-extrabold text-blue-950 max-w-[140px] truncate">
+                      <span className="max-w-[140px] truncate font-extrabold">
                         {att.title}
                       </span>
-                      <span className="text-[9px] font-black uppercase text-blue-700 bg-blue-100 rounded px-1">
+                      <span className="rounded bg-current/10 px-1 text-[9px] font-black uppercase">
                         {att.itemType}
                       </span>
                       <button
                         type="button"
                         onClick={() => toggleAttachment(att)}
-                        className="ml-1 font-bold text-blue-500 hover:text-blue-900"
+                        className="ml-1 flex h-11 w-11 items-center justify-center rounded-full font-bold"
                       >
                         ✕
                       </button>
@@ -2047,12 +1883,12 @@ export default function SharesPage() {
                 <img
                   src={stagedImage}
                   alt="staged attachment"
-                  className="h-16 w-16 rounded-xl object-cover ring-2 ring-blue-500 shadow-md"
+                  className="pg-chat-divider h-16 w-16 rounded-xl border object-cover"
                 />
                 <button
                   type="button"
                   onClick={() => setStagedImage(null)}
-                  className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white text-[10px] font-bold shadow-md"
+                  className="pg-chat-accent-btn absolute -top-2 -right-2 flex h-11 w-11 items-center justify-center rounded-full text-xs font-bold"
                 >
                   ✕
                 </button>
@@ -2070,10 +1906,10 @@ export default function SharesPage() {
                     setEmojiDrawerOpen(false)
                   }}
                   className={cn(
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-95',
+                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95',
                     plusMenuOpen
                       ? 'bg-ink text-white rotate-45'
-                      : 'bg-black/5 text-ink hover:bg-black/10',
+                      : 'pg-chat-soft text-ink',
                   )}
                   title="More actions"
                 >
@@ -2085,7 +1921,7 @@ export default function SharesPage() {
 
                 {/* Popover Shelf for + Button */}
                 {plusMenuOpen ? (
-                  <div className="absolute bottom-12 left-0 z-40 w-52 rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-black/10 animate-in slide-in-from-bottom-2 duration-150 space-y-1">
+                  <div className="pg-chat-popover absolute bottom-12 left-0 z-40 w-56 space-y-1 rounded-2xl p-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -2093,7 +1929,7 @@ export default function SharesPage() {
                         setAttachmentPickerOpen(true)
                         setPlusMenuOpen(false)
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-ink hover:bg-black/5"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold text-ink hover:bg-ink/5"
                     >
                       <span className="text-base">💬</span>
                       <span>Share Post Draft</span>
@@ -2106,7 +1942,7 @@ export default function SharesPage() {
                         setAttachmentPickerOpen(true)
                         setPlusMenuOpen(false)
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-ink hover:bg-black/5"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold text-ink hover:bg-ink/5"
                     >
                       <span className="text-base">🎨</span>
                       <span>Share AI Prompt</span>
@@ -2119,7 +1955,7 @@ export default function SharesPage() {
                         setAttachmentPickerOpen(true)
                         setPlusMenuOpen(false)
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-ink hover:bg-black/5"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold text-ink hover:bg-ink/5"
                     >
                       <span className="text-base">📁</span>
                       <span>Share Project Brand</span>
@@ -2131,7 +1967,7 @@ export default function SharesPage() {
                         fileInputRef.current?.click()
                         setPlusMenuOpen(false)
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-ink hover:bg-black/5"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold text-ink hover:bg-ink/5"
                     >
                       <span className="text-base">📷</span>
                       <span>Send Photo</span>
@@ -2143,7 +1979,7 @@ export default function SharesPage() {
                         setQuickRepliesOpen(!quickRepliesOpen)
                         setPlusMenuOpen(false)
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-blue-600 hover:bg-blue-50"
+                      className="pg-chat-accent-text flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-bold hover:bg-ink/5"
                     >
                       <span className="text-base">⚡</span>
                       <span>Quick Replies…</span>
@@ -2162,10 +1998,10 @@ export default function SharesPage() {
               />
 
               {/* Text Input with classic Messenger "Aa" placeholder */}
-              <div className="flex flex-1 items-center rounded-full bg-black/5 px-3 py-1 ring-1 ring-black/5 focus-within:ring-2 focus-within:ring-blue-500 focus-within:bg-white transition">
+              <div className="pg-chat-input flex min-h-11 flex-1 items-center rounded-full pr-1 pl-3 transition">
                 <input
                   type="text"
-                  placeholder="Aa"
+                  placeholder="Message…" aria-label="Message"
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
                   onKeyDown={(e) => {
@@ -2174,42 +2010,28 @@ export default function SharesPage() {
                       void handleSend()
                     }
                   }}
-                  className="w-full bg-transparent py-1.5 text-xs font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
+                  className="min-h-11 w-full bg-transparent text-sm font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
                 />
 
                 <button
                   type="button"
                   onClick={() => setEmojiDrawerOpen(!emojiDrawerOpen)}
-                  className="text-base opacity-70 hover:opacity-100 transition active:scale-90"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base transition active:scale-95"
                   title="Emoji"
                 >
-                  😊
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg>
                 </button>
               </div>
 
-              {/* Messenger Dynamic Action: Thumbs Up 👍 OR Send 🚀 */}
-              {textDraft.trim() || selectedAttachments.length > 0 || stagedImage ? (
-                <button
-                  type="button"
-                  disabled={send.isPending}
-                  onClick={() => void handleSend()}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md transition hover:scale-105 active:scale-95 disabled:opacity-50"
-                  title="Send message"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-                  </svg>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSendThumbsUp}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-blue-600 hover:bg-blue-50 active:scale-125 transition text-2xl"
-                  title="Send Thumbs Up"
-                >
-                  👍
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={send.isPending || (!textDraft.trim() && selectedAttachments.length === 0 && !stagedImage)}
+                onClick={() => void handleSend()}
+                className="pg-chat-accent-btn flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold transition active:scale-95 disabled:opacity-40"
+              >
+                Send
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" /></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -2217,7 +2039,7 @@ export default function SharesPage() {
         /* ═══════════════════════════════════════════════════════════════════
             VIEW 2: CONVERSATIONS LIST (Messenger "Chats" Inbox)
             ═══════════════════════════════════════════════════════════════════ */
-        <div className="mx-auto max-w-[440px] w-full px-4 pt-5 pb-28">
+        <div className="mx-auto w-full max-w-[440px] px-4 pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
           {/* Header */}
           <div className="flex items-center justify-between">
             <div>
@@ -2230,7 +2052,7 @@ export default function SharesPage() {
             <button
               type="button"
               onClick={() => setNewChatOpen(true)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition hover:bg-blue-700 active:scale-95"
+              className="pg-chat-accent-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95"
               aria-label="New message"
               title="New message"
             >
@@ -2240,34 +2062,19 @@ export default function SharesPage() {
             </button>
           </div>
 
-          {/* Active Collaborators Carousel */}
-          <div className="mt-4">
-            <p className="text-[10px] font-black uppercase tracking-wider text-ink-soft mb-2">
-              Active Collaborators
-            </p>
-            {conversations.length === 0 ? (
-              <p className="rounded-2xl bg-white/60 px-3 py-2.5 text-xs font-semibold text-ink-soft ring-1 ring-black/5 dark:bg-white/5">
-                No collaborators yet. Tap + to start your first chat.
-              </p>
-            ) : null}
-            <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
-              {conversations.slice(0, 8).map((c) => (
-                <button
-                  key={c.email}
-                  type="button"
-                  onClick={() => selectContact(c.email)}
-                  className="flex flex-col items-center gap-1 shrink-0 transition active:scale-95"
-                >
-                  <div className="rounded-full p-0.5 bg-gradient-to-tr from-blue-500 to-indigo-500 shadow-sm">
+          {conversations.length > 0 ? (
+            <div className="mt-4">
+              <p className="mb-2 text-[10px] font-black tracking-wider text-ink-soft uppercase">Collaborators</p>
+              <div className="pg-scroll flex gap-2 overflow-x-auto pb-1">
+                {conversations.slice(0, 8).map((c) => (
+                  <button key={c.email} type="button" onClick={() => selectContact(c.email)} className="flex min-h-11 shrink-0 flex-col items-center gap-1 rounded-2xl px-1 py-1 transition active:scale-95">
                     <CollaboratorAvatar nameOrEmail={c.email} size="lg" xUsername={c.xUsername} />
-                  </div>
-                  <span className="w-14 truncate text-center text-[10px] font-extrabold text-ink">
-                    {c.displayName}
-                  </span>
-                </button>
-              ))}
+                    <span className="w-14 truncate text-center text-[10px] font-extrabold text-ink">{c.displayName}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
 
           {/* Search Bar */}
           <div className="mt-4">
@@ -2308,9 +2115,7 @@ export default function SharesPage() {
                 onClick={() => setChatsFilter(tab.id)}
                 className={cn(
                   'min-h-11 shrink-0 rounded-full px-3 text-xs font-extrabold transition active:scale-95',
-                  chatsFilter === tab.id
-                    ? 'bg-ink text-white shadow-xs'
-                    : 'bg-white/80 text-ink-soft hover:text-ink',
+                  chatsFilter === tab.id ? 'pg-chat-chip-active' : 'pg-chat-chip',
                 )}
               >
                 {tab.label}
@@ -2321,11 +2126,11 @@ export default function SharesPage() {
           {/* Conversations Thread List */}
           <div className="mt-4 space-y-2">
             {received.isPending || sent.isPending ? (
-              <p className="rounded-3xl bg-white/70 p-8 text-center text-xs font-bold text-ink-soft ring-1 ring-black/5 dark:bg-white/5">
+              <p className="pg-chat-surface rounded-3xl p-8 text-center text-xs font-bold text-ink-soft">
                 Loading your chats…
               </p>
             ) : received.isError || sent.isError ? (
-              <div className="rounded-3xl bg-white/70 p-8 text-center ring-1 ring-black/5 dark:bg-white/5">
+              <div className="pg-chat-surface rounded-3xl p-8 text-center">
                 <h3 className="text-base font-black text-ink">Could not load chats</h3>
                 <p className="mt-1 text-xs font-semibold text-ink-soft">Your conversations are not gone. Try again.</p>
                 <Button
@@ -2336,7 +2141,7 @@ export default function SharesPage() {
                 </Button>
               </div>
             ) : filteredConversations.length === 0 ? (
-              <div className="rounded-3xl bg-white/70 p-8 text-center ring-1 ring-black/5 shadow-sm dark:bg-white/5">
+              <div className="pg-chat-surface rounded-3xl p-8 text-center">
                 <span className="text-4xl">💬</span>
                 <h3 className="mt-2 text-base font-black text-ink">
                   {searchQuery.trim() ? 'No chats match your search' : chatsFilter !== 'all' ? 'Nothing in this filter' : 'No conversations yet'}
@@ -2357,12 +2162,11 @@ export default function SharesPage() {
                     Clear search and filters
                   </Button>
                 ) : null}
-                <Button
-                  className="mt-4 min-h-11 text-xs font-extrabold"
-                  onClick={() => setNewChatOpen(true)}
-                >
-                  + Start First Chat
-                </Button>
+                {!searchQuery.trim() && chatsFilter === 'all' ? (
+                  <Button className="mt-4 min-h-11 text-xs font-extrabold" onClick={() => setNewChatOpen(true)}>
+                    Start first chat
+                  </Button>
+                ) : null}
               </div>
             ) : null}
 
@@ -2371,7 +2175,7 @@ export default function SharesPage() {
                 key={c.email}
                 type="button"
                 onClick={() => selectContact(c.email)}
-                className="group flex w-full items-center justify-between rounded-2xl bg-white/80 p-3 text-left shadow-xs ring-1 ring-black/5 transition hover:bg-white active:scale-[0.99]"
+                className="pg-chat-row group flex min-h-[72px] w-full items-center justify-between rounded-2xl p-3 text-left transition active:scale-[0.99]"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <CollaboratorAvatar nameOrEmail={c.email} size="lg" xUsername={c.xUsername} />
@@ -2401,7 +2205,7 @@ export default function SharesPage() {
                   </span>
 
                   {c.pendingCount > 0 ? (
-                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-amber-950 shadow-xs">
+                    <span className="pg-chat-pill-amber rounded-full px-2 py-0.5 text-[10px] font-black">
                       +{c.pendingCount}
                     </span>
                   ) : null}
@@ -2419,14 +2223,14 @@ export default function SharesPage() {
           ═══════════════════════════════════════════════════════════════════ */}
       {attachmentPickerOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-xs p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-in fade-in duration-150 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
           onClick={() => setAttachmentPickerOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Attach item to chat"
-            className="pg-glass-strong max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] overflow-y-auto rounded-[28px] p-5 shadow-2xl"
+            className="pg-glass-strong max-h-[calc(100dvh-1rem)] w-full max-w-[440px] overflow-y-auto rounded-t-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[28px] sm:pb-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-black/5 pb-2">
@@ -2452,7 +2256,7 @@ export default function SharesPage() {
                     onClick={() => setPickerTab(t)}
                     className={cn(
                       'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-xs font-extrabold capitalize transition',
-                      pickerTab === t ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink',
+                      pickerTab === t ? 'pg-chat-chip-active' : 'text-ink-soft hover:text-ink',
                     )}
                   >
                     <span>{t}s</span>
@@ -2460,7 +2264,7 @@ export default function SharesPage() {
                       <span
                         className={cn(
                           'rounded-full px-1.5 py-0.2 text-[9px] font-black',
-                          pickerTab === t ? 'bg-white text-ink' : 'bg-blue-600 text-white',
+                          pickerTab === t ? 'bg-white/25 text-white' : 'pg-chat-mine-soft',
                         )}
                       >
                         {countInTab}
@@ -2489,7 +2293,7 @@ export default function SharesPage() {
                 project: (projects.data ?? []).filter((x) => !q || x.name.toLowerCase().includes(q)).length,
               }
               return counts[pickerTab] === 0 ? (
-                <p className="mt-3 rounded-2xl bg-black/[0.04] px-4 py-5 text-center text-xs font-bold text-ink-soft dark:bg-white/5">
+                <p className="pg-chat-soft mt-3 rounded-2xl px-4 py-5 text-center text-xs font-bold text-ink-soft">
                   {q
                     ? `No ${pickerTab}s match "${pickerSearch.trim()}".`
                     : `No ${pickerTab}s yet. Create one first, then share it from here.`}
@@ -2517,17 +2321,15 @@ export default function SharesPage() {
                           })
                         }
                         className={cn(
-                          'flex w-full items-center justify-between rounded-xl p-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
-                          isSelected
-                            ? 'bg-blue-600 text-white shadow-xs ring-1 ring-blue-500'
-                            : 'bg-white/60 text-ink hover:bg-white',
+                          'flex min-h-11 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
+                          isSelected ? 'pg-chat-mine' : 'pg-chat-chip',
                         )}
                       >
                         <span className="truncate pr-2">{p.title || 'Untitled post'}</span>
                         <span
                           className={cn(
                             'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black',
-                            isSelected ? 'bg-white/20 text-white' : 'text-blue-600 bg-blue-50',
+                            isSelected ? 'bg-white/20 text-white' : 'pg-chat-mine-soft',
                           )}
                         >
                           {isSelected ? '✓ Added' : '+ Add'}
@@ -2557,17 +2359,15 @@ export default function SharesPage() {
                           })
                         }
                         className={cn(
-                          'flex w-full items-center justify-between rounded-xl p-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
-                          isSelected
-                            ? 'bg-blue-600 text-white shadow-xs ring-1 ring-blue-500'
-                            : 'bg-white/60 text-ink hover:bg-white',
+                          'flex min-h-11 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
+                          isSelected ? 'pg-chat-mine' : 'pg-chat-chip',
                         )}
                       >
                         <span className="truncate pr-2">{p.name}</span>
                         <span
                           className={cn(
                             'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black',
-                            isSelected ? 'bg-white/20 text-white' : 'text-blue-600 bg-blue-50',
+                            isSelected ? 'bg-white/20 text-white' : 'pg-chat-mine-soft',
                           )}
                         >
                           {isSelected ? '✓ Added' : '+ Add'}
@@ -2597,17 +2397,15 @@ export default function SharesPage() {
                           })
                         }
                         className={cn(
-                          'flex w-full items-center justify-between rounded-xl p-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
-                          isSelected
-                            ? 'bg-blue-600 text-white shadow-xs ring-1 ring-blue-500'
-                            : 'bg-white/60 text-ink hover:bg-white',
+                          'flex min-h-11 w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-bold transition active:scale-[0.99]',
+                          isSelected ? 'pg-chat-mine' : 'pg-chat-chip',
                         )}
                       >
                         <span className="truncate pr-2">{p.name}</span>
                         <span
                           className={cn(
                             'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black',
-                            isSelected ? 'bg-white/20 text-white' : 'text-blue-600 bg-blue-50',
+                            isSelected ? 'bg-white/20 text-white' : 'pg-chat-mine-soft',
                           )}
                         >
                           {isSelected ? '✓ Added' : '+ Add'}
@@ -2656,14 +2454,14 @@ export default function SharesPage() {
           ═══════════════════════════════════════════════════════════════════ */}
       {newChatOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-xs p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-in fade-in duration-150 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
           onClick={() => setNewChatOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="New conversation"
-            className="pg-glass-strong max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] overflow-y-auto rounded-[28px] p-5 shadow-2xl"
+            className="pg-glass-strong max-h-[calc(100dvh-1rem)] w-full max-w-[440px] overflow-y-auto rounded-t-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[28px] sm:pb-5"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === 'Escape') setNewChatOpen(false) }}
           >
@@ -2710,28 +2508,18 @@ export default function SharesPage() {
               ) : null}
             </div>
 
-            {/* Recent Contacts Chips */}
-            <div className="mt-3">
-              <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">
-                Recent contacts:
-              </p>
-              {getRecentRecipients().length === 0 ? (
-                <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">No recent contacts yet. People you chat with will appear here.</p>
-              ) : (
+            {getRecentRecipients().length > 0 ? (
+              <div className="mt-3">
+                <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Recent contacts</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {getRecentRecipients().map((email) => (
-                    <button
-                      key={email}
-                      type="button"
-                      onClick={() => setNewChatEmail(email)}
-                      className="min-h-11 max-w-full truncate rounded-full bg-white/60 px-3 text-[11px] font-bold text-ink hover:bg-white dark:bg-white/10 dark:hover:bg-white/15"
-                    >
+                    <button key={email} type="button" onClick={() => setNewChatEmail(email)} className="pg-chat-chip min-h-11 max-w-full truncate rounded-full px-3 text-[11px] font-bold">
                       {email}
                     </button>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            ) : null}
 
             <div className="mt-4 flex gap-2">
               <Button
@@ -2757,19 +2545,6 @@ export default function SharesPage() {
             </div>
           </div>
         </div>
-      ) : null}
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          MODAL 3: CALL SIMULATION
-          ═══════════════════════════════════════════════════════════════════ */}
-      {callingState && activeContactEmail ? (
-        <CallSimulationModal
-          contactEmail={activeContactEmail}
-          displayName={activeContact?.displayName || activeContactEmail.split('@')[0]}
-          type={callingState.type}
-          xUsername={activeContact?.xUsername}
-          onClose={() => setCallingState(null)}
-        />
       ) : null}
 
       {/* ═══════════════════════════════════════════════════════════════════
