@@ -727,20 +727,20 @@ export default function HistoryPage() {
                     onClick={() => setReminderFilter(tile.key)}
                     aria-pressed={reminderFilter === tile.key}
                     className={cn(
-                      'flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-[18px] px-0.5 py-2 text-center transition active:scale-95 sm:gap-1.5 sm:px-1',
+                      'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] px-1 py-2 text-center transition active:scale-95 sm:min-h-11 sm:flex-row sm:gap-1.5',
                       tile.tone,
                       reminderFilter === tile.key ? 'pg-rem-tile-active' : '',
                     )}
                   >
                     <span className={cn('hidden h-1.5 w-1.5 shrink-0 rounded-full min-[430px]:block', tile.dot)} />
                     <span className="shrink-0 pg-rem-count rounded-full px-1.5 py-0.5 text-[14px] leading-none font-extrabold tracking-tight sm:text-[15px]">{plannerLoading ? '…' : tile.value}</span>
-                    <span className="truncate text-[8.5px] font-extrabold tracking-[0.03em] whitespace-nowrap uppercase opacity-80 sm:text-[9px] sm:tracking-[0.08em]">{tile.label}</span>
+                    <span className="text-[9px] leading-tight font-extrabold tracking-[0.04em] uppercase opacity-80 sm:text-[9px] sm:tracking-[0.08em]">{tile.label}</span>
                   </button>
                 ))}
               </div>
 
-              <div className="mt-2 flex items-center gap-1.5 pg-rem-filterbar">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-18px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="mt-2 flex flex-col gap-2 pg-rem-filterbar sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5">
                 {[
                   { key: 'needs' as ReminderFilter, label: 'Needs post', count: reminderCounts.needs, dot: 'bg-amber-400', active: 'pg-rem-chip-active-amber' },
                   { key: 'all' as ReminderFilter, label: 'All', count: reminderCounts.total, dot: 'bg-violet-400', active: 'pg-rem-chip-active-violet' },
@@ -768,8 +768,8 @@ export default function HistoryPage() {
                   </button>
                 ))}
               </div>
-              <div className="relative w-[104px] shrink-0 sm:w-44">
-                <span className="pointer-events-none absolute top-1/2 left-1 flex h-6 w-6 -translate-y-1/2 items-center justify-center pg-rem-search-icon rounded-full">
+              <div className="relative w-full shrink-0 sm:w-44">
+                <span className="pointer-events-none absolute top-1/2 left-2 flex h-6 w-6 -translate-y-1/2 items-center justify-center pg-rem-search-icon rounded-full">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
                     <circle cx="11" cy="11" r="7" />
                     <path d="m20 20-3.5-3.5" />
@@ -780,14 +780,14 @@ export default function HistoryPage() {
                   onChange={(e) => setReminderSearch(e.target.value)}
                   placeholder="Search"
                   aria-label="Search projects"
-                  className="pg-rem-search min-h-11 w-full rounded-full pr-9 pl-8.5 text-xs font-bold outline-none"
+                  className="pg-rem-search min-h-11 w-full rounded-full pr-11 pl-9 text-xs font-bold outline-none"
                 />
                 {reminderSearch ? (
                   <button
                     type="button"
                     aria-label="Clear search"
                     onClick={() => setReminderSearch('')}
-                    className="absolute top-1/2 right-0 flex h-11 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft transition hover:text-ink active:scale-95"
+                    className="absolute top-1/2 right-0 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft transition hover:text-ink active:scale-95"
                   >
                     ✕
                   </button>

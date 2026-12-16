@@ -258,7 +258,7 @@ export default function PostForm({
 
   const counter = (
     <span
-      className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${
+      className={`ml-auto min-w-0 shrink rounded-full px-2.5 py-1 text-xs font-extrabold whitespace-nowrap tabular-nums ${
         overLimit ? 'bg-rose-soft text-rose-700' : 'bg-white/60 text-ink'
       }`}
       aria-label={
@@ -334,12 +334,12 @@ export default function PostForm({
               <p id="post-type-label" className="mb-1.5 px-1 text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
                 Post type
               </p>
-              <div className="pg-scroll-fade -mx-1">
+              <div>
                 <div
                   ref={typeRowRef}
                   role="group"
                   aria-labelledby="post-type-label"
-                  className="pg-scroll flex gap-1.5 overflow-x-auto scroll-px-4 px-1 pr-10 pb-1"
+                  className="flex flex-wrap gap-1.5 pb-1"
                 >
                 {POST_TYPES.map((t) => (
                   <button
@@ -461,7 +461,7 @@ export default function PostForm({
 
       {/* ── per-type editor ── */}
       {type === 'article' ? (
-        <div className="pg-glass rounded-[26px] p-5">
+        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
           <CardHead project={project} status={status} badge="Article" />
           <p className="pg-title mt-4 text-xl leading-snug text-ink">
             {title || 'Untitled article'}
@@ -497,7 +497,7 @@ export default function PostForm({
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
         </div>
       ) : type === 'quote' ? (
-        <div className="pg-glass rounded-[26px] p-5">
+        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
           <CardHead project={project} status={status} badge="Quote" />
           <textarea
             value={current}
@@ -525,7 +525,7 @@ export default function PostForm({
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
         </div>
       ) : type === 'artwork' ? (
-        <div className="pg-glass rounded-[26px] p-5">
+        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
           <CardHead project={project} status={status} badge="Artwork" />
           {/* media first */}
           <div className="mt-3 space-y-2">
@@ -583,7 +583,7 @@ export default function PostForm({
               </button>
             </>
           ) : null}
-          <div className="pg-glass rounded-[26px] p-5">
+          <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
             <CardHead project={project} status={status} />
 
             <textarea
@@ -747,18 +747,18 @@ function XPreview({
   const guide = CAPTION_PRESET_GUIDE[preset]
   const inRange = count === 0 || (count >= guide.min && count <= guide.max)
   return (
-    <div className="mx-auto w-full max-w-[420px] rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_12px_32px_rgba(70,60,130,0.14)]">
-      <p className="mb-3 text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
+    <div className="pg-x-preview mx-auto w-full max-w-[420px] rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_12px_32px_rgba(70,60,130,0.14)] dark:border-white/15 dark:bg-black">
+      <p className="mb-3 text-[11px] font-extrabold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
         X preview
       </p>
       <div className="flex items-center gap-2.5">
         <PreviewAvatar project={project} />
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-extrabold text-black">{project?.name ?? 'Project'}</p>
-          <p className="truncate text-[13px] text-neutral-500">@{project?.x_username ?? 'project'}</p>
+          <p className="truncate text-[15px] font-extrabold text-black dark:text-white">{project?.name ?? 'Project'}</p>
+          <p className="truncate text-[13px] text-neutral-500 dark:text-neutral-400">@{project?.x_username ?? 'project'}</p>
         </div>
       </div>
-      <p className="mt-3 text-[15px] leading-snug whitespace-pre-wrap text-black">
+      <p className="mt-3 text-[15px] leading-snug break-words whitespace-pre-wrap text-black dark:text-white">
         {text || 'Your caption will show here, block by block.'}
       </p>
       {media.length > 0 ? (
@@ -768,12 +768,12 @@ function XPreview({
           ))}
         </div>
       ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-200 pt-3 text-[11px] font-bold text-neutral-500">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-200 pt-3 text-[11px] font-bold text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
         <span className={count > limit ? 'text-rose-600' : ''}>
           {count.toLocaleString()} / {limit.toLocaleString()} characters
         </span>
         <span aria-hidden>·</span>
-        <span className={inRange ? 'text-emerald-700' : 'text-amber-700'}>
+        <span className={inRange ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
           {CAPTION_PRESET_LABEL[preset]} target {guide.min}-{guide.max}
         </span>
       </div>
@@ -785,7 +785,7 @@ function PreviewMedia({ asset }: { asset: Asset }) {
   const url = useAssetUrl(asset.r2_key)
   const isVideo = asset.mime_type.startsWith('video/')
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-neutral-200">
+    <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-neutral-200 dark:bg-neutral-900 dark:ring-neutral-800">
       {url.data ? (
         isVideo ? (
           <video src={url.data} controls className="h-full w-full object-cover" />

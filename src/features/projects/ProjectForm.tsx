@@ -502,7 +502,7 @@ export default function ProjectForm({
       ) : null}
 
       {/* footer */}
-      <div className="sticky bottom-0 -mx-6 -mb-2 flex gap-3 border-t border-white/70 bg-[#f4f2fb] px-6 pt-4 pb-2">
+      <div className="pg-sheet-footer sticky bottom-0 -mx-6 -mb-2 flex gap-3 px-6 pt-4 pb-[max(env(safe-area-inset-bottom),0.5rem)]">
         {step > 0 ? (
           <Button type="button" variant="ghost" className="min-h-11" onClick={() => setStep(step - 1)} disabled={busy}>
             Back

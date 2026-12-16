@@ -24,10 +24,10 @@ export default function TabBar({
   return (
     <nav
       aria-label="Main"
-      className="pg-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[max(env(safe-area-inset-bottom),10px)]"
+      className="pg-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-40 pb-[max(env(safe-area-inset-bottom),10px)]"
     >
-      <div className="mx-auto flex max-w-[440px] items-end justify-center px-4 sm:max-w-[520px]">
-        <div className="pg-glass-strong pointer-events-auto flex w-full items-center justify-between gap-1 rounded-full px-2 py-1.5 shadow-[0_12px_32px_rgba(70,60,130,0.18)]">
+      <div className="mx-auto w-full max-w-[440px] px-3 sm:max-w-[520px] sm:px-4">
+        <div className="pg-glass-strong pointer-events-auto grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0.5 rounded-full px-1.5 py-1.5 shadow-[0_12px_32px_rgba(70,60,130,0.18)]">
           <TabButton
             label="Projects"
             active={active === 'projects'}
@@ -127,7 +127,7 @@ function TabButton({
       title={title}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex min-h-[52px] w-15 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition active:scale-95',
+        'relative flex min-h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1.5 transition active:scale-95',
         'focus-visible:ring-2 focus-visible:ring-ink/50 focus-visible:outline-none',
         // Clear active pill (butter fill + ring), not just bolder text:
         // at a glance / in sunlight the old state was invisible.
@@ -150,7 +150,7 @@ function TabButton({
           </span>
         ) : null}
       </div>
-      <span className="text-[11px] leading-none font-extrabold tracking-tight">{label}</span>
+      <span className="max-w-full truncate text-[11px] leading-none font-extrabold tracking-tight">{label}</span>
     </button>
   )
 }

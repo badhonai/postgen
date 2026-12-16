@@ -36,6 +36,7 @@ import SwipeRow, { type SwipeAction } from '../features/posts/SwipeRow'
 import ShareDialog from '../features/shares/ShareDialog'
 import { JOB_TYPE_LABEL, useAgentJobs, useCancelAgentJob, useCreateAgentJob, type AgentJobType } from '../features/jobs/api'
 import { Button, ErrorBox, Input, Select, Skeleton, Spinner } from '../components/ui'
+import TabBar from '../components/TabBar'
 import { cn } from '../lib/cn'
 
 const CATEGORIES: Array<PostCategory | ''> = ['', ...(Object.keys(CATEGORY_LABELS) as PostCategory[])]
@@ -394,9 +395,9 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="pg-shell">
-      <div className={cn('mx-auto max-w-[440px] px-5 pt-6', tab === 'posts' ? 'pb-32' : 'pb-16')}>
+      <div className={cn('mx-auto max-w-[440px] px-4 pt-6 min-[430px]:px-5', tab === 'posts' ? 'pb-[calc(13rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7.5rem+env(safe-area-inset-bottom))]')}>
         {/* ── header ── */}
-        <header className="flex items-center gap-3">
+        <header className="flex min-w-0 items-start gap-2.5">
           <button
             type="button"
             aria-label="Back"
@@ -409,7 +410,7 @@ export default function ProjectDetailPage() {
           </button>
           <ProjectLogo r2Key={p.logo?.r2_key} />
           <div className="min-w-0 flex-1">
-            <h1 title={p.name} className="pg-title line-clamp-2 text-2xl leading-tight break-words text-ink">{p.name}</h1>
+            <h1 title={p.name} className="pg-title line-clamp-2 pb-1 text-[1.4rem] leading-[1.18] break-words text-ink min-[430px]:text-2xl">{p.name}</h1>
             {p.x_username ? (
               <p className="truncate text-xs font-bold text-ink-soft">@{p.x_username}</p>
             ) : (
@@ -435,7 +436,7 @@ export default function ProjectDetailPage() {
               <button
                 key={id2}
                 type="button"
-                className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
+                className={`flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-0.5 py-2 text-[12.5px] font-extrabold whitespace-nowrap transition min-[430px]:text-[13px] ${
                   tab === id2
                     ? 'bg-butter text-ink shadow-[0_2px_10px_rgba(251,193,60,0.45)]'
                     : 'text-ink-soft'
@@ -1064,13 +1065,13 @@ export default function ProjectDetailPage() {
             was the wrong action floating over the wrong screen. ── */}
       {tab === 'posts' ? (
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pt-8 pb-[max(env(safe-area-inset-bottom),14px)]"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-30 pt-8 pb-2"
         style={{
           backgroundImage:
             'linear-gradient(to top, var(--shell-bottom), color-mix(in srgb, var(--shell-bottom) 80%, transparent) 55%, transparent)',
         }}
       >
-        <div className="mx-auto flex max-w-[440px] px-5">
+        <div className="mx-auto flex max-w-[440px] px-4 min-[430px]:px-5">
           <Button
             className="pointer-events-auto flex w-full items-center justify-center gap-2 rounded-full py-4 text-[15px] font-extrabold"
             onClick={() => navigate(`/projects/${p.id}/posts/new`)}
@@ -1083,6 +1084,8 @@ export default function ProjectDetailPage() {
         </div>
       </div>
       ) : null}
+
+      <TabBar active="projects" />
 
       {/* ── edit sheet ── */}
       {editing ? (

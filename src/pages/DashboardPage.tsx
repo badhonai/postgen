@@ -169,6 +169,7 @@ export default function DashboardPage() {
   const promptCount = prompts.data?.prompts.length ?? 0
 
   const handleCreate = (input: ProjectInput) => {
+    if (createProject.isPending) return
     createProject.mutate(input, {
       onSuccess: (project) => {
         setCreating(false)
@@ -188,17 +189,17 @@ export default function DashboardPage() {
 
   return (
     <div className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-8 pb-36">
+      <div className="mx-auto max-w-[440px] px-4 pt-8 pb-36 min-[430px]:px-5">
         {/* ── header ── */}
-        <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <SparkleLogo size={46} />
-            <div>
-              <p className="pg-title text-lg leading-none text-ink">PostGen</p>
-              <p className="mt-1 text-[11px] font-bold text-ink-soft">X Post Studio</p>
+        <header className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 shrink items-center gap-2">
+            <SparkleLogo size={42} />
+            <div className="min-w-0">
+              <p className="pg-title text-lg leading-none whitespace-nowrap text-ink">PostGen</p>
+              <p className="mt-1 text-[11px] font-bold whitespace-nowrap text-ink-soft">X Post Studio</p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <button
               type="button"
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -235,10 +236,11 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => void handleCopyForAgent()}
+              aria-label="Copy setup for your agent"
               disabled={copyingAgent}
               title="One click to create key and copy setup for your AI agent"
               className={cn(
-                'pg-glass flex h-11 min-w-11 items-center justify-center gap-1.5 sm:min-w-[11.5rem] sm:gap-2 rounded-full px-3 text-xs font-black whitespace-nowrap transition active:scale-95 shadow-xs shrink-0 disabled:opacity-60',
+                'pg-glass flex h-11 w-11 items-center justify-center gap-1.5 rounded-full px-0 text-xs font-black whitespace-nowrap shadow-xs transition active:scale-95 shrink-0 disabled:opacity-60 sm:w-auto sm:min-w-[11.5rem] sm:gap-2 sm:px-3',
                 agentCopied
                   ? 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 ring-1 ring-emerald-500/50'
                   : 'text-ink hover:bg-white/80 dark:hover:bg-white/10 ring-1 ring-black/5',
@@ -252,13 +254,13 @@ export default function DashboardPage() {
               ) : agentCopied ? (
                 <>
                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                  <span>Copied!</span>
+                  <span className="hidden sm:inline">Copied!</span>
                 </>
               ) : (
                 <>
                   <span className="text-sm">🤖</span>
                   <span className="hidden sm:inline">Copy for your agent</span>
-                  <span className="sm:hidden">For agent</span>
+                  
                 </>
               )}
             </button>
@@ -274,7 +276,7 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        <h1 className="pg-title mt-5 text-[2.35rem] leading-none whitespace-nowrap text-ink">
+        <h1 className="pg-title mt-5 text-[2.1rem] leading-none whitespace-nowrap text-ink min-[430px]:text-[2.35rem]">
           Your Projects
         </h1>
 
@@ -284,7 +286,7 @@ export default function DashboardPage() {
             <button
               key={f.id}
               type="button"
-              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
+              className={`flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-0.5 py-2 text-[12.5px] font-extrabold whitespace-nowrap transition min-[430px]:text-[13px] ${
                 filter === f.id
                   ? 'bg-butter text-ink shadow-[0_2px_10px_rgba(251,193,60,0.45)]'
                   : 'text-ink-soft'

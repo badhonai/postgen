@@ -109,7 +109,7 @@ export default function AssetThumb({
         <Button
           variant="ghost"
           aria-label={`Delete ${asset.filename}`}
-          className="absolute top-1.5 right-1.5 h-7 w-7 rounded-full bg-white/70 p-0 text-xs opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          className="absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-full bg-white/70 p-0 text-xs opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           onClick={(e) => {
             e.stopPropagation()
             onDelete(asset)

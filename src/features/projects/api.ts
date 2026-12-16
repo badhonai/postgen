@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { uploadAsset } from '../../lib/media'
 import type { Asset, BrandVoice, CaptionPreset, OfficialLink, Project } from '../../lib/types'
 import { captionPresetOf } from '../../lib/types'
+import { useAuth } from '../auth/context'
 
 function slugify(name: string): string {
   return (
@@ -48,7 +49,11 @@ function projectRow(input: ProjectInput): Record<string, unknown> {
  * freshly imported ones) go last, newest first among themselves.
  */
 export function orderProjects(list: Project[]): Project[] {
-  return [...list].sort((a, b) => {
+  // One row per id, always: an optimistic insert racing a refetch (or a
+  // stale tile beside its replacement) must never render duplicates.
+  const byId = new Map<string, Project>()
+  for (const p of list) byId.set(p.id, p)
+  return [...byId.values()].sort((a, b) => {
     const ao = a.sort_order ?? null
     const bo = b.sort_order ?? null
     if (ao !== null && bo !== null) return ao - bo
@@ -81,9 +86,14 @@ function invalidateProjectDependents(qc: QueryClient) {
 }
 
 export function useProjects() {
+  const { session } = useAuth()
   return useQuery({
     queryKey: ['projects'],
-    enabled: !!supabase,
+    // Never fetch before the session is known: anon RLS returns an
+    // empty list that then sits in cache as "no projects" (stale
+    // dashboard) until staleTime expires.
+    enabled: !!supabase && !!session,
+    refetchOnMount: 'always',
     queryFn: async (): Promise<Project[]> => {
       const { data, error } = await supabase!
         .from('projects')
@@ -126,9 +136,15 @@ export function useReorderProjects() {
 }
 
 export function useProject(id: string) {
+  const { session } = useAuth()
+  const qc = useQueryClient()
   return useQuery({
     queryKey: ['projects', id],
-    enabled: !!supabase && !!id,
+    enabled: !!supabase && !!session && !!id,
+    // Seed from the list cache so tapping a tile never flashes
+    // "project not found" while the detail fetch runs.
+    placeholderData: () =>
+      qc.getQueryData<Project[]>(['projects'])?.find((p) => p.id === id),
     queryFn: async (): Promise<Project | null> => {
       const { data, error } = await supabase!
         .from('projects')

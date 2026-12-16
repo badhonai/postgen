@@ -10,11 +10,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => !!supabase)
   const queryClient = useQueryClient()
   const lastUserId = useRef<string | null>(null)
+  const authEventSeen = useRef(false)
   // Query keys are not user-scoped: never let one account's cached
   // projects/posts/settings show under another account in the same tab.
   const applySession = (next: Session | null) => {
     const nextId = next?.user?.id ?? null
-    if (lastUserId.current !== null && lastUserId.current !== nextId) queryClient.clear()
+    // Also null -> user: queries fired before the session restored
+    // (command palette, tab badges) cache anon RLS results (empty
+    // project list) under the same keys the signed-in screens read.
+    if (lastUserId.current !== nextId) queryClient.clear()
     if (nextId) lastUserId.current = nextId
     setSession(next)
     rememberAccount(next)
@@ -25,9 +29,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return
     void supabase.auth
       .getSession()
-      .then(({ data }) => applySession(data.session))
+      .then(({ data }) => {
+        // onAuthStateChange may already have delivered a newer session
+        // (sign-in completing while getSession was in flight); applying
+        // the older snapshot would flip identity and clear fresh data.
+        if (!authEventSeen.current) applySession(data.session)
+      })
       .catch(() => setLoading(false))
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      authEventSeen.current = true
       applySession(next)
     })
     return () => sub.subscription.unsubscribe()

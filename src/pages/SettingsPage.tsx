@@ -495,7 +495,7 @@ export default function SettingsPage() {
                 </RowIcon>
               }
             >
-              <span className="flex items-center gap-0.5">
+              <span className="flex flex-wrap items-center justify-end gap-0.5">
                 {ACCENTS.map((a) => (
                   <button
                     key={a.id}
@@ -510,7 +510,7 @@ export default function SettingsPage() {
                     }}
                   >
                     <span
-                      className={`h-6 w-6 rounded-full ${
+                      className={`h-8 w-8 rounded-full ${
                         accent === a.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-white/60 dark:ring-offset-transparent' : 'ring-1 ring-black/10 dark:ring-white/20'
                       }`}
                       style={{ background: SWATCH[a.id] }}

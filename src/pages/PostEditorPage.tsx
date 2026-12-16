@@ -18,6 +18,7 @@ import PostForm from '../features/posts/PostForm'
 import ShareDialog from '../features/shares/ShareDialog'
 import DuplicateDialog from '../features/posts/DuplicateDialog'
 import { Button, ButtonSpinner, ErrorBox, Skeleton } from '../components/ui'
+import TabBar from '../components/TabBar'
 
 /**
  * The one-tap status moves offered on the edit page, per current status.
@@ -535,7 +536,7 @@ export default function PostEditorPage() {
 
   return (
     <main className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[calc(11rem+env(safe-area-inset-bottom))] sm:max-w-[560px] lg:max-w-[680px]">
+      <div className="mx-auto max-w-[440px] px-4 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[calc(8rem+env(safe-area-inset-bottom))] min-[430px]:px-5 sm:max-w-[560px] lg:max-w-[680px]">
         {/* ── header: title on its own line, actions on a row beneath it ── */}
         <header className="space-y-3">
           <div className="flex items-center gap-3">
@@ -642,7 +643,7 @@ export default function PostEditorPage() {
                 <Button
                   key={a.to}
                   variant={a.primary ? 'accent' : 'ghost'}
-                  className="min-w-32 flex-1 py-2.5"
+                  className="min-w-[8.5rem] flex-1 px-3 py-2.5 whitespace-nowrap"
                   disabled={setPostStatus.isPending}
                   onClick={() => changeStatus(a.to)}
                 >
@@ -714,7 +715,8 @@ export default function PostEditorPage() {
 
         {/* ── sticky action dock: the most-used actions (Post on X, Save,
               Previous/Next) stay in thumb reach at all times ── */}
-        <div className="sticky bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 mt-6" aria-busy={saving}>
+        <div className="mt-6 flex min-h-[9.5rem] items-end">
+        <div className="sticky bottom-[calc(5.6rem+env(safe-area-inset-bottom))] z-30 w-full" aria-busy={saving}>
           <div className="pg-glass-strong rounded-[26px] p-2 shadow-[0_18px_40px_rgba(70,60,130,0.22)]">
             {!isNew && postData ? (
               <div className="flex gap-2">
@@ -787,10 +789,14 @@ export default function PostEditorPage() {
         </div>
 
 
+        </div>
+
+        <TabBar active="projects" />
+
         {saveToast ? (
           <div
             role="status"
-            className="pointer-events-none fixed inset-x-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
+            className="pointer-events-none fixed inset-x-0 bottom-[calc(14rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
           >
             <p className="rounded-full bg-ink px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_14px_34px_rgba(47,43,94,0.4)]">
               {saveToast}

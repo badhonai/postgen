@@ -863,7 +863,7 @@ function CollaboratorDetailsSheet({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-black/5 text-ink hover:bg-black/10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/5 text-ink hover:bg-black/10 dark:bg-white/10"
           >
             ✕
           </button>
@@ -1018,7 +1018,7 @@ function ImageLightboxModal({
         <button
           type="button"
           onClick={onClose}
-          className="absolute -top-4 -right-4 flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink font-bold shadow-xl hover:bg-black/10"
+          className="absolute -top-3 -right-3 flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink font-bold shadow-xl hover:bg-black/10 dark:bg-neutral-800 dark:text-white"
         >
           ✕
         </button>
@@ -1758,7 +1758,7 @@ export default function SharesPage() {
                   setInChatSearchOpen(false)
                   setInChatSearchQuery('')
                 }}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-ink-soft hover:bg-black/5"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-black/5 dark:hover:bg-white/10"
               >
                 ✕
               </button>

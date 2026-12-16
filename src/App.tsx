@@ -70,9 +70,9 @@ function PageFallback() {
  * Bottom nav persistence: Dashboard / Plan / Inbox / Settings render
  * their own TabBar (Dashboard's "+" opens its create sheet). The other
  * main screens used to lose the nav entirely, stranding the user on
- * Back-only navigation, so App supplies it there. Deliberately NOT on
- * the post editor or project detail: both have their own sticky action
- * dock, and stacking the tab bar over it would cover Save/Post on X.
+ * Back-only navigation, so App supplies it there. Project detail and
+ * the post editor render their own TabBar, with their action docks
+ * lifted above it so nothing covers Save / Post on X.
  */
 const APP_TABBAR: Record<string, TabBarActive> = {
   '/prompts': 'none',

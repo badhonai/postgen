@@ -276,9 +276,9 @@ html {
    space below its content column so the fixed bar (64px + safe-area)
    never covers the last card, whatever pb-* the page picked. The
    editor has no tab bar (its own sticky dock + padding instead). */
-body:has(.pg-tabbar) .pg-shell > div.max-w-\[440px\]:first-child {
-  padding-bottom: calc(6.75rem + env(safe-area-inset-bottom));
-}
+/* Page columns carry their own bottom padding sized for the tab bar
+   (and, in the editor, the action dock above it). A global override
+   here shrank the editor's clearance and covered its last content. */
 
 /* Horizontal chip rows: hide the scrollbar, fade the clipped edge so
    it is obvious the row scrolls (e.g. the Quote type chip). */
@@ -298,6 +298,21 @@ body:has(.pg-tabbar) .pg-shell > div.max-w-\[440px\]:first-child {
 }
 [data-theme='dark'] .pg-scroll-fade::after {
   background: linear-gradient(to right, transparent, rgba(35, 32, 70, 0.92));
+}
+
+.pg-sheet-footer {
+  background: #f4f2fb;
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+}
+[data-theme='dark'] .pg-sheet-footer {
+  background: #232046;
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+/* The global dark .bg-white override must not turn the X preview
+   card dark-blue while its text stays black; it has its own dark
+   (true X black) styling via dark: variants. */
+[data-theme='dark'] .pg-x-preview.bg-white {
+  background-color: #000;
 }
 
 /* Skeleton shimmer (ui Skeleton): a moving sheen reads as "loading"

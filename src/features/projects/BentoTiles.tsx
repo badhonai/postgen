@@ -157,7 +157,7 @@ export function SmallTile({
         </span>
       </div>
       <div className="relative mt-3 flex items-center gap-2">
-        <h3 title={project.name} className="pg-title line-clamp-2 min-h-10 min-w-0 flex-1 text-[15px] leading-tight break-words text-ink">{project.name}</h3>
+        <h3 title={project.name} className="pg-title line-clamp-2 min-h-10 min-w-0 flex-1 pb-0.5 text-[15px] leading-[1.18] break-words text-ink">{project.name}</h3>
         <TileArrow />
       </div>
       {project.x_username ? (

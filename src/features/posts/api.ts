@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { Asset, Post, PostCategory, PostStatus, PostTweet, PostType } from '../../lib/types'
+import { useAuth } from '../auth/context'
 
 export type PostListItem = Pick<
   Post,
@@ -32,10 +33,11 @@ export type PostFilters = {
 }
 
 export function usePosts(filters: PostFilters = {}) {
+  const { session } = useAuth()
   const { projectId, search, status, category, type, postTypes, tag } = filters
   return useQuery({
     queryKey: ['posts', { projectId, search, status, category, type, postTypes, tag }],
-    enabled: !!supabase,
+    enabled: !!supabase && !!session,
     queryFn: async (): Promise<PostListItem[]> => {
       let q = supabase!
         .from('posts')
@@ -94,9 +96,10 @@ export type PostDetail = Post & {
 }
 
 export function usePost(id: string) {
+  const { session } = useAuth()
   return useQuery({
     queryKey: ['posts', id],
-    enabled: !!supabase && !!id,
+    enabled: !!supabase && !!session && !!id,
     queryFn: async (): Promise<PostDetail | null> => {
       const { data, error } = await supabase!
         .from('posts')
