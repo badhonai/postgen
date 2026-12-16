@@ -4,11 +4,41 @@ import { usePosts } from '../features/posts/api'
 
 export interface ProjectCadence {
   intervalDays: number
-  targetDays?: number[]
   /** false = reminders off for this project. Missing (old saves) = on. */
   enabled?: boolean
   /** ISO timestamp: reminders paused until this moment. */
   snoozeUntil?: string | null
+}
+
+/** The only reminder schedules: post every N days. No weekday override. */
+export const CADENCE_INTERVAL_OPTIONS = [1, 2, 3, 5, 7] as const
+export const DEFAULT_INTERVAL_DAYS = 2
+
+/** Snap any stored/passed interval to a supported option. */
+export function normalizeIntervalDays(value: unknown): number {
+  return (CADENCE_INTERVAL_OPTIONS as readonly number[]).includes(value as number)
+    ? (value as number)
+    : DEFAULT_INTERVAL_DAYS
+}
+
+/**
+ * Keep only the fields that still exist. Legacy saves may carry a
+ * `targetDays` weekday list that used to override the interval (e.g.
+ * Acepyr set to every 5d but still "due today" 1d after posting);
+ * it is dropped here so the interval is the only source of truth.
+ */
+function cleanCadence(raw: unknown): ProjectCadence {
+  const entry = (raw ?? {}) as Partial<ProjectCadence>
+  const cleaned: ProjectCadence = { intervalDays: normalizeIntervalDays(entry.intervalDays) }
+  if (typeof entry.enabled === 'boolean') cleaned.enabled = entry.enabled
+  if (typeof entry.snoozeUntil === 'string' || entry.snoozeUntil === null) {
+    cleaned.snoozeUntil = entry.snoozeUntil
+  }
+  return cleaned
+}
+
+function cleanCadences(data: Record<string, unknown>): Record<string, ProjectCadence> {
+  return Object.fromEntries(Object.entries(data).map(([id, raw]) => [id, cleanCadence(raw)]))
 }
 
 export function isCadenceEnabled(cadence: ProjectCadence | undefined): boolean {
@@ -34,7 +64,15 @@ export const MANUAL_POSTS_STORAGE_KEY = 'postgen_manual_posts_v1'
 export function loadCadences(): Record<string, ProjectCadence> {
   try {
     const raw = localStorage.getItem(CADENCE_STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as Record<string, ProjectCadence>
+    if (raw) {
+      const cleaned = cleanCadences(JSON.parse(raw) as Record<string, unknown>)
+      // One-time cleanup: rewrite storage without legacy fields such as
+      // targetDays. Written directly (no event) because this runs during
+      // render; the cleaned value is what callers already receive.
+      const serialized = JSON.stringify(cleaned)
+      if (serialized !== raw) localStorage.setItem(CADENCE_STORAGE_KEY, serialized)
+      return cleaned
+    }
   } catch {
     /* fallback to empty */
   }
@@ -43,7 +81,7 @@ export function loadCadences(): Record<string, ProjectCadence> {
 
 export function saveCadences(data: Record<string, ProjectCadence>) {
   try {
-    localStorage.setItem(CADENCE_STORAGE_KEY, JSON.stringify(data))
+    localStorage.setItem(CADENCE_STORAGE_KEY, JSON.stringify(cleanCadences(data)))
     // TabBar due badge listens for this, so turning a reminder off
     // clears its count immediately without a reload.
     window.dispatchEvent(new Event('postgen_cadence_updated'))
@@ -73,7 +111,10 @@ export function saveManualPosts(list: ManualPostLog[]) {
 
 export function logManualPost(projectId: string, dateKey: string, note?: string): ManualPostLog {
   const list = loadManualPosts()
-  const publishedAt = `${dateKey}T12:00:00.000Z`
+  // Noon local time on the picked day, so the calendar date the user
+  // chose is the date due math sees in their timezone (Asia/Dhaka etc).
+  const [yy, mm, dd] = dateKey.split('-').map(Number)
+  const publishedAt = new Date(yy, (mm ?? 1) - 1, dd ?? 1, 12).toISOString()
   const entry: ManualPostLog = {
     id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     projectId,
@@ -91,17 +132,17 @@ export function removeManualPost(id: string) {
 }
 
 /**
- * Number of whole calendar days elapsed in UTC between an ISO timestamp and now.
- * A new calendar day begins strictly at 0:00 UTC, so due states transition at
- * 0:00 UTC regardless of what time of day the post was originally published.
+ * Number of whole calendar days elapsed in the user's local timezone.
+ * A new day begins at local midnight, so for Asia/Dhaka (UTC+6) a post
+ * made late evening counts from that Dhaka date, not the UTC date.
+ * Using UTC here made projects look a day more overdue every morning.
  */
-export function getUtcDaysElapsed(isoDate: string, nowMs = Date.now()): number {
+export function getLocalDaysElapsed(isoDate: string, nowMs = Date.now()): number {
   const then = new Date(isoDate)
-  const thenUtcMidnight = Date.UTC(then.getUTCFullYear(), then.getUTCMonth(), then.getUTCDate())
+  const thenMidnight = Date.UTC(then.getFullYear(), then.getMonth(), then.getDate())
   const now = new Date(nowMs)
-  const nowUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const dayMs = 86400000
-  return Math.max(0, Math.floor((nowUtcMidnight - thenUtcMidnight) / dayMs))
+  const nowMidnight = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.max(0, Math.floor((nowMidnight - thenMidnight) / 86400000))
 }
 
 export type CadenceStatusKind = 'on_track' | 'due' | 'overdue' | 'none' | 'off' | 'snoozed'
@@ -158,7 +199,10 @@ export function summarizeReminderStatuses(statuses: CadenceStatusKind[]): Remind
  * Evaluates whether a project is on track, due today, or overdue.
  *
  * Rules:
- * - Every calendar day begins at 0:00 UTC.
+ * - Every calendar day begins at local midnight (user timezone).
+ * - The interval is the only schedule: due when whole local days since the
+ *   last post reach intervalDays, overdue after that. E.g. every 5d with a
+ *   post 1d ago is on track, next due in 4d. No weekday override.
  * - If user posts once (in app or logged externally), the latest post timestamp
  *   updates to that date (0 days elapsed if today), completely resetting any
  *   previous overdue count and starting fresh.
@@ -167,9 +211,10 @@ export function computeCadenceStatus(
   lastPublishedIso: string | null | undefined,
   intervalDays: number,
   nowMs = Date.now(),
-  opts: { enabled?: boolean; snoozeUntil?: string | null; targetDays?: number[] } = {},
+  opts: { enabled?: boolean; snoozeUntil?: string | null } = {},
 ): ProjectCadenceStatus {
-  const daysElapsed = lastPublishedIso ? getUtcDaysElapsed(lastPublishedIso, nowMs) : null
+  const interval = normalizeIntervalDays(intervalDays)
+  const daysElapsed = lastPublishedIso ? getLocalDaysElapsed(lastPublishedIso, nowMs) : null
   if (opts.enabled === false) {
     return {
       status: 'off',
@@ -194,18 +239,11 @@ export function computeCadenceStatus(
       lateDays: 0,
     }
   }
-  // Explicit target weekdays (0 = Sunday .. 6 = Saturday, UTC) take over
-  // from the plain interval. Only applied when the user actually picked
-  // days, so projects that never touched the setting keep interval logic.
-  const targetDays = [...new Set(opts.targetDays ?? [])].filter((d) => d >= 0 && d <= 6)
   if (!lastPublishedIso) {
     return {
       status: 'none',
       daysElapsed: null,
-      statusLabel:
-        targetDays.length > 0
-          ? 'No posts yet · first post pending'
-          : `No posts yet · Target: every ${intervalDays}d (0:00 UTC reset)`,
+      statusLabel: `Never posted · then every ${interval}d`,
       isDueOrOverdue: false,
       nextDueInDays: null,
       lateDays: 0,
@@ -213,59 +251,8 @@ export function computeCadenceStatus(
   }
   const elapsed = daysElapsed ?? 0
 
-  if (targetDays.length > 0) {
-    const now = new Date(nowMs)
-    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-    const dayMs = 86400000
-    // Most recent target day on or before today, and the next one after today.
-    let lastTargetOffset = -1
-    let nextTargetIn = 7
-    for (let offset = 0; offset <= 7; offset++) {
-      const weekday = new Date(todayUtc - offset * dayMs).getUTCDay()
-      if (offset <= 6 && lastTargetOffset === -1 && targetDays.includes(weekday)) {
-        lastTargetOffset = offset
-      }
-      const aheadWeekday = new Date(todayUtc + offset * dayMs).getUTCDay()
-      if (offset >= 1 && nextTargetIn === 7 && targetDays.includes(aheadWeekday)) {
-        nextTargetIn = offset
-      }
-    }
-    // Posted on/after the most recent target day: covered until the next one.
-    if (lastTargetOffset === -1 || elapsed <= lastTargetOffset) {
-      return {
-        status: 'on_track',
-        daysElapsed: elapsed,
-        statusLabel:
-          nextTargetIn === 1
-            ? 'On track · due tomorrow (target day)'
-            : `On track · next target day in ${nextTargetIn}d`,
-        isDueOrOverdue: false,
-        nextDueInDays: nextTargetIn,
-        lateDays: 0,
-      }
-    }
-    if (lastTargetOffset === 0) {
-      return {
-        status: 'due',
-        daysElapsed: elapsed,
-        statusLabel: 'Due today · today is a target day (resets on post)',
-        isDueOrOverdue: true,
-        nextDueInDays: 0,
-        lateDays: 0,
-      }
-    }
-    return {
-      status: 'overdue',
-      daysElapsed: elapsed,
-      statusLabel: `Overdue by ${lastTargetOffset}d · missed a target day (resets on post)`,
-      isDueOrOverdue: true,
-      nextDueInDays: 0,
-      lateDays: lastTargetOffset,
-    }
-  }
-
-  if (elapsed < intervalDays) {
-    const left = intervalDays - elapsed
+  if (elapsed < interval) {
+    const left = interval - elapsed
     const leftText = left === 1 ? 'due tomorrow' : `next in ${left}d`
     const postedText = elapsed === 0 ? 'posted today' : `${elapsed}d ago`
     return {
@@ -278,22 +265,22 @@ export function computeCadenceStatus(
     }
   }
 
-  if (elapsed === intervalDays) {
+  if (elapsed === interval) {
     return {
       status: 'due',
       daysElapsed: elapsed,
-      statusLabel: `Due today · ${elapsed}d since last post (resets on post)`,
+      statusLabel: `Due today · ${elapsed}d since last post`,
       isDueOrOverdue: true,
       nextDueInDays: 0,
       lateDays: 0,
     }
   }
 
-  const late = elapsed - intervalDays
+  const late = elapsed - interval
   return {
     status: 'overdue',
     daysElapsed: elapsed,
-    statusLabel: `Overdue by ${late}d · last posted ${elapsed}d ago (resets on post)`,
+    statusLabel: `Overdue by ${late}d · last posted ${elapsed}d ago`,
     isDueOrOverdue: true,
     nextDueInDays: 0,
     lateDays: late,
@@ -302,7 +289,7 @@ export function computeCadenceStatus(
 
 /**
  * Counts how many projects currently have a post due today or overdue.
- * Respects 0:00 UTC day boundaries, considers both in-app and external post logs,
+ * Respects local-midnight day boundaries, considers in-app and external logs,
  * and resets immediately as soon as a project is posted or marked as posted.
  */
 export function useDueProjectsCount(): number {
@@ -350,14 +337,13 @@ export function useDueProjectsCount(): number {
     }
 
     const statuses = projects.map((proj) => {
-      const cadence = cadences[proj.id] ?? { intervalDays: 2 }
+      const cadence = cadences[proj.id] ?? { intervalDays: DEFAULT_INTERVAL_DAYS }
       return computeCadenceStatus(latestByProject.get(proj.id), cadence.intervalDays, now, {
         enabled: cadence.enabled,
         snoozeUntil: cadence.snoozeUntil,
-        targetDays: cadence.targetDays,
       }).status
     })
-    // Same "needs" number the planner tiles/chips show (incl. never-posted).
+    // Same "need post" number the reminders header shows (incl. never-posted).
     return summarizeReminderStatuses(statuses).needs
     // manualVersion triggers re-evaluation when manual posts are added/removed
     // eslint-disable-next-line react-hooks/exhaustive-deps
