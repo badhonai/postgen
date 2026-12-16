@@ -22,8 +22,35 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#cfe0f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141126" />
+    <!-- One theme-color, driven by the in-app theme (not the OS scheme):
+         the inline script below sets it before first paint and
+         src/lib/theme.ts keeps it in sync on every toggle. Media-query
+         variants would follow the phone instead of the app setting. -->
+    <meta name="theme-color" content="#141126" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Paint the saved theme before CSS/JS bundles load, so a dark-mode
+      // launch never flashes light between splash and first screen.
+      ;(function () {
+        var theme = 'light'
+        var accent = 'emerald'
+        try {
+          theme = localStorage.getItem('postgen.theme') === 'dark' ? 'dark' : 'light'
+          accent = localStorage.getItem('postgen.accent') || accent
+        } catch (e) { /* blocked storage: light default */ }
+        var shell = { emerald: '#cfe0f7', violet: '#d9ccff', amber: '#f7e3bd', rose: '#f7d3dd' }
+        var bg = theme === 'dark' ? '#141126' : shell[accent] || shell.emerald
+        var root = document.documentElement
+        root.dataset.theme = theme
+        root.dataset.accent = accent
+        root.style.backgroundColor = bg
+        root.style.colorScheme = theme
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', bg)
+        var scheme = document.querySelector('meta[name="color-scheme"]')
+        if (scheme) scheme.setAttribute('content', theme)
+      })()
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

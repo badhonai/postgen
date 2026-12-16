@@ -5,14 +5,17 @@
  * a fresh deploy always wins; the cache is only a fallback for page
  * navigations and a fast path for the (immutable, hashed-by-us) icons.
  */
-const CACHE = 'postgen-shell-v4'
+// Bump on manifest/icon changes: v5 carries the dark splash colors,
+// and installed apps only re-read the manifest when this cache turns over.
+const CACHE = 'postgen-shell-v5'
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      // reload: bypass HTTP cache so a bumped shell is truly the new files
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .catch(() => undefined) // a missing shell file must never block install
       .then(() => self.skipWaiting()),
   )
@@ -33,10 +36,20 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
-  // Icons/manifest: cache-first (they change only with a CACHE bump).
+  // Icons/manifest: stale-while-revalidate, so a manifest color change
+  // reaches installed apps on the next launch instead of never.
   if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.svg') {
     event.respondWith(
-      caches.match(request).then((hit) => hit ?? fetch(request)),
+      caches.open(CACHE).then(async (cache) => {
+        const hit = await cache.match(request)
+        const network = fetch(request)
+          .then((res) => {
+            if (res.ok) void cache.put(request, res.clone())
+            return res
+          })
+          .catch(() => hit ?? Response.error())
+        return hit ?? network
+      }),
     )
     return
   }
