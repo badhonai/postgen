@@ -86,7 +86,7 @@ export function HeroTile({
         <Logo r2Key={project.logo?.r2_key} size={52} />
         <div className="min-w-0 flex-1">
           <p className="text-[9px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">Most recent</p>
-          <h3 className="pg-title mt-0.5 truncate text-[19px] leading-tight text-ink">{project.name}</h3>
+          <h3 title={project.name} className="pg-title mt-0.5 line-clamp-2 text-[19px] leading-tight break-words text-ink">{project.name}</h3>
           {project.x_username ? (
             <p className="truncate text-xs font-bold text-ink-soft">@{project.x_username}</p>
           ) : null}
@@ -157,7 +157,7 @@ export function SmallTile({
         </span>
       </div>
       <div className="relative mt-3 flex items-center gap-2">
-        <h3 className="pg-title min-w-0 flex-1 truncate text-[15px] leading-tight text-ink">{project.name}</h3>
+        <h3 title={project.name} className="pg-title line-clamp-2 min-h-10 min-w-0 flex-1 text-[15px] leading-tight break-words text-ink">{project.name}</h3>
         <TileArrow />
       </div>
       {project.x_username ? (
@@ -179,7 +179,7 @@ export function LibraryGroupTile({ promptCount, artworkCount }: { promptCount: n
   return (
     <div className="pg-tile pg-cv relative col-span-2 grid grid-cols-2 overflow-hidden bg-cream">
       <Sheen />
-      <Link to="/prompts" className="relative flex items-center gap-3 p-4 transition active:bg-white/25">
+      <Link to="/prompts" className="relative flex min-h-11 items-center gap-3 p-4 transition active:bg-white/25">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[15px] bg-white/65 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
@@ -193,7 +193,7 @@ export function LibraryGroupTile({ promptCount, artworkCount }: { promptCount: n
           </span>
         </span>
       </Link>
-      <Link to="/artworks" className="relative flex items-center gap-3 border-l border-white/60 p-4 transition active:bg-white/25">
+      <Link to="/artworks" className="relative flex min-h-11 items-center gap-3 border-l border-white/60 p-4 transition active:bg-white/25">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[15px] bg-white/65 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="3" />

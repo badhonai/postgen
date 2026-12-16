@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { uploadAsset } from '../../lib/media'
 import type { Asset, BrandVoice, CaptionPreset, OfficialLink, Project } from '../../lib/types'
@@ -56,6 +56,28 @@ export function orderProjects(list: Project[]): Project[] {
     if (bo !== null) return 1
     return b.created_at.localeCompare(a.created_at)
   })
+}
+
+type PostSummaryLike = { project_id: string }
+
+/**
+ * Everything that shows project-derived data. Invalidating only
+ * ['projects'] left the dashboard draft/artwork counts (post-summaries),
+ * prompt project tags and the reference-media library stale for up to
+ * the global staleTime after a create/delete.
+ */
+function invalidateProjectDependents(qc: QueryClient) {
+  for (const key of [
+    ['projects'],
+    ['post-summaries'],
+    ['posts'],
+    ['assets'],
+    ['all-assets-by-project'],
+    ['image-prompts'],
+    ['agent-jobs'],
+  ] as const) {
+    void qc.invalidateQueries({ queryKey: [...key] })
+  }
 }
 
 export function useProjects() {
@@ -221,7 +243,16 @@ export function useCreateProject() {
         throw err
       }
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: (project) => {
+      // Show the new tile immediately; the refetch below only confirms it.
+      qc.setQueryData<Project[]>(['projects'], (prev) =>
+        prev && !prev.some((p) => p.id === project.id)
+          ? orderProjects([...prev, project])
+          : prev,
+      )
+      qc.setQueryData(['projects', project.id], project)
+      invalidateProjectDependents(qc)
+    },
   })
 }
 
@@ -238,9 +269,30 @@ export function useUpdateProject(id: string) {
       if (error) throw error
       return data as Project
     },
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: ['projects'] })
+      const prevList = qc.getQueryData<Project[]>(['projects'])
+      const prevDetail = qc.getQueryData<Project | null>(['projects', id])
+      const fields = projectRow(input) as Partial<Project>
+      qc.setQueryData<Project[]>(['projects'], (prev) =>
+        prev?.map((p) => (p.id === id ? { ...p, ...fields } : p)),
+      )
+      if (prevDetail) qc.setQueryData<Project>(['projects', id], { ...prevDetail, ...fields })
+      return { prevList, prevDetail }
+    },
+    onError: (_err, _input, ctx) => {
+      if (ctx?.prevList) qc.setQueryData(['projects'], ctx.prevList)
+      if (ctx?.prevDetail !== undefined) qc.setQueryData(['projects', id], ctx.prevDetail)
+    },
     onSuccess: (project) => {
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-      void qc.invalidateQueries({ queryKey: ['projects', project.id] })
+      // Keep the joined logo the update response does not carry.
+      qc.setQueryData<Project[]>(['projects'], (prev) =>
+        prev?.map((p) => (p.id === project.id ? { ...p, ...project, logo: p.logo } : p)),
+      )
+      qc.setQueryData<Project | null>(['projects', project.id], (prev) =>
+        prev ? { ...prev, ...project, logo: prev.logo } : project,
+      )
+      invalidateProjectDependents(qc)
     },
   })
 }
@@ -249,10 +301,7 @@ export function useSetProjectLogo(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (logoAssetId: string | null) => setProjectLogo(id, logoAssetId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-      void qc.invalidateQueries({ queryKey: ['projects', id] })
-    },
+    onSuccess: () => invalidateProjectDependents(qc),
   })
 }
 
@@ -294,10 +343,7 @@ export function useSetAssetKind() {
       const { error } = await supabase!.from('assets').update({ kind: kind.trim() || 'other' }).eq('id', assetId)
       if (error) throw error
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['assets'] })
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-    },
+    onSuccess: () => invalidateProjectDependents(qc),
   })
 }
 
@@ -305,9 +351,30 @@ export function useDeleteProject() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string): Promise<void> => {
-      const { error } = await supabase!.from('projects').delete().eq('id', id)
+      // .select() so a delete that matched no row (RLS / already gone)
+      // is an error the sheet can show, not a silent "nothing happened".
+      const { data, error } = await supabase!
+        .from('projects')
+        .delete()
+        .eq('id', id)
+        .select('id')
       if (error) throw error
+      if (!data?.length) throw new Error('Project could not be deleted. It may already be gone.')
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['projects'] }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ['projects'] })
+      const prevList = qc.getQueryData<Project[]>(['projects'])
+      const prevSummaries = qc.getQueryData<PostSummaryLike[]>(['post-summaries'])
+      qc.setQueryData<Project[]>(['projects'], (prev) => prev?.filter((p) => p.id !== id))
+      qc.setQueryData<PostSummaryLike[]>(['post-summaries'], (prev) =>
+        prev?.filter((s) => s.project_id !== id),
+      )
+      return { prevList, prevSummaries }
+    },
+    onError: (_err, _id, ctx) => {
+      if (ctx?.prevList) qc.setQueryData(['projects'], ctx.prevList)
+      if (ctx?.prevSummaries) qc.setQueryData(['post-summaries'], ctx.prevSummaries)
+    },
+    onSettled: () => invalidateProjectDependents(qc),
   })
 }

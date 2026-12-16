@@ -111,6 +111,47 @@ export interface ProjectCadenceStatus {
   daysElapsed: number | null
   statusLabel: string
   isDueOrOverdue: boolean
+  /** Days until the next post is due (0 = due today). Null when off/snoozed/never posted. */
+  nextDueInDays: number | null
+  /** Days past the due date (0 when not overdue). */
+  lateDays: number
+}
+
+/**
+ * The one source of truth for reminder counts. Every surface (summary
+ * tiles, filter chips, tab badge) must derive from this so the numbers
+ * can never disagree:
+ * - needs  = due + overdue + never-posted ("none")
+ * - quiet  = off + snoozed
+ */
+export interface ReminderCounts {
+  due: number
+  overdue: number
+  onTrack: number
+  off: number
+  snoozed: number
+  none: number
+  needs: number
+  quiet: number
+  total: number
+}
+
+export function summarizeReminderStatuses(statuses: CadenceStatusKind[]): ReminderCounts {
+  const counts: ReminderCounts = {
+    due: 0, overdue: 0, onTrack: 0, off: 0, snoozed: 0, none: 0,
+    needs: 0, quiet: 0, total: statuses.length,
+  }
+  for (const status of statuses) {
+    if (status === 'due') counts.due++
+    else if (status === 'overdue') counts.overdue++
+    else if (status === 'on_track') counts.onTrack++
+    else if (status === 'off') counts.off++
+    else if (status === 'snoozed') counts.snoozed++
+    else counts.none++
+  }
+  counts.needs = counts.due + counts.overdue + counts.none
+  counts.quiet = counts.off + counts.snoozed
+  return counts
 }
 
 /**
@@ -126,14 +167,17 @@ export function computeCadenceStatus(
   lastPublishedIso: string | null | undefined,
   intervalDays: number,
   nowMs = Date.now(),
-  opts: { enabled?: boolean; snoozeUntil?: string | null } = {},
+  opts: { enabled?: boolean; snoozeUntil?: string | null; targetDays?: number[] } = {},
 ): ProjectCadenceStatus {
+  const daysElapsed = lastPublishedIso ? getUtcDaysElapsed(lastPublishedIso, nowMs) : null
   if (opts.enabled === false) {
     return {
       status: 'off',
-      daysElapsed: lastPublishedIso ? getUtcDaysElapsed(lastPublishedIso, nowMs) : null,
+      daysElapsed,
       statusLabel: 'Reminders off for this project. Turn them on any time.',
       isDueOrOverdue: false,
+      nextDueInDays: null,
+      lateDays: 0,
     }
   }
   if (opts.snoozeUntil && new Date(opts.snoozeUntil).getTime() > nowMs) {
@@ -143,49 +187,116 @@ export function computeCadenceStatus(
     })
     return {
       status: 'snoozed',
-      daysElapsed: lastPublishedIso ? getUtcDaysElapsed(lastPublishedIso, nowMs) : null,
+      daysElapsed,
       statusLabel: `Snoozed until ${until}. No due reminders until then.`,
       isDueOrOverdue: false,
+      nextDueInDays: null,
+      lateDays: 0,
     }
   }
+  // Explicit target weekdays (0 = Sunday .. 6 = Saturday, UTC) take over
+  // from the plain interval. Only applied when the user actually picked
+  // days, so projects that never touched the setting keep interval logic.
+  const targetDays = [...new Set(opts.targetDays ?? [])].filter((d) => d >= 0 && d <= 6)
   if (!lastPublishedIso) {
     return {
       status: 'none',
       daysElapsed: null,
-      statusLabel: `No posts yet · Target: every ${intervalDays}d (0:00 UTC reset)`,
+      statusLabel:
+        targetDays.length > 0
+          ? 'No posts yet · first post pending'
+          : `No posts yet · Target: every ${intervalDays}d (0:00 UTC reset)`,
       isDueOrOverdue: false,
+      nextDueInDays: null,
+      lateDays: 0,
+    }
+  }
+  const elapsed = daysElapsed ?? 0
+
+  if (targetDays.length > 0) {
+    const now = new Date(nowMs)
+    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    const dayMs = 86400000
+    // Most recent target day on or before today, and the next one after today.
+    let lastTargetOffset = -1
+    let nextTargetIn = 7
+    for (let offset = 0; offset <= 7; offset++) {
+      const weekday = new Date(todayUtc - offset * dayMs).getUTCDay()
+      if (offset <= 6 && lastTargetOffset === -1 && targetDays.includes(weekday)) {
+        lastTargetOffset = offset
+      }
+      const aheadWeekday = new Date(todayUtc + offset * dayMs).getUTCDay()
+      if (offset >= 1 && nextTargetIn === 7 && targetDays.includes(aheadWeekday)) {
+        nextTargetIn = offset
+      }
+    }
+    // Posted on/after the most recent target day: covered until the next one.
+    if (lastTargetOffset === -1 || elapsed <= lastTargetOffset) {
+      return {
+        status: 'on_track',
+        daysElapsed: elapsed,
+        statusLabel:
+          nextTargetIn === 1
+            ? 'On track · due tomorrow (target day)'
+            : `On track · next target day in ${nextTargetIn}d`,
+        isDueOrOverdue: false,
+        nextDueInDays: nextTargetIn,
+        lateDays: 0,
+      }
+    }
+    if (lastTargetOffset === 0) {
+      return {
+        status: 'due',
+        daysElapsed: elapsed,
+        statusLabel: 'Due today · today is a target day (resets on post)',
+        isDueOrOverdue: true,
+        nextDueInDays: 0,
+        lateDays: 0,
+      }
+    }
+    return {
+      status: 'overdue',
+      daysElapsed: elapsed,
+      statusLabel: `Overdue by ${lastTargetOffset}d · missed a target day (resets on post)`,
+      isDueOrOverdue: true,
+      nextDueInDays: 0,
+      lateDays: lastTargetOffset,
     }
   }
 
-  const daysElapsed = getUtcDaysElapsed(lastPublishedIso, nowMs)
-
-  if (daysElapsed < intervalDays) {
-    const left = intervalDays - daysElapsed
+  if (elapsed < intervalDays) {
+    const left = intervalDays - elapsed
     const leftText = left === 1 ? 'due tomorrow' : `next in ${left}d`
-    const postedText = daysElapsed === 0 ? 'posted today' : `${daysElapsed}d ago`
+    const postedText = elapsed === 0 ? 'posted today' : `${elapsed}d ago`
     return {
       status: 'on_track',
-      daysElapsed,
+      daysElapsed: elapsed,
       statusLabel: `On track · ${leftText} (last ${postedText})`,
       isDueOrOverdue: false,
+      nextDueInDays: left,
+      lateDays: 0,
     }
   }
 
-  if (daysElapsed === intervalDays) {
+  if (elapsed === intervalDays) {
     return {
       status: 'due',
-      daysElapsed,
-      statusLabel: `Due today · ${daysElapsed}d since last post (resets on post)`,
+      daysElapsed: elapsed,
+      statusLabel: `Due today · ${elapsed}d since last post (resets on post)`,
       isDueOrOverdue: true,
+      nextDueInDays: 0,
+      lateDays: 0,
     }
   }
 
-  const late = daysElapsed - intervalDays
+  const late = elapsed - intervalDays
   return {
     status: 'overdue',
-    daysElapsed,
-    statusLabel: `Overdue by ${late}d · last posted ${daysElapsed}d ago (resets on post)`,
+    daysElapsed: elapsed,
+    statusLabel: `Overdue by ${late}d · last posted ${elapsed}d ago (resets on post)`,
     isDueOrOverdue: true,
+    nextDueInDays: 0,
+    lateDays: late,
   }
 }
 
@@ -222,8 +333,9 @@ export function useDueProjectsCount(): number {
     // Find latest published post per project (database posts)
     const latestByProject = new Map<string, string>()
     for (const p of posts) {
-      if (!latestByProject.has(p.project_id)) {
-        const iso = p.published_at ?? p.updated_at
+      const iso = p.published_at ?? p.updated_at
+      const existing = latestByProject.get(p.project_id)
+      if (!existing || new Date(iso).getTime() > new Date(existing).getTime()) {
         latestByProject.set(p.project_id, iso)
       }
     }
@@ -237,19 +349,16 @@ export function useDueProjectsCount(): number {
       }
     }
 
-    let count = 0
-    for (const proj of projects) {
+    const statuses = projects.map((proj) => {
       const cadence = cadences[proj.id] ?? { intervalDays: 2 }
-      const lastIso = latestByProject.get(proj.id)
-      const st = computeCadenceStatus(lastIso, cadence.intervalDays, now, {
+      return computeCadenceStatus(latestByProject.get(proj.id), cadence.intervalDays, now, {
         enabled: cadence.enabled,
         snoozeUntil: cadence.snoozeUntil,
-      })
-      if (st.isDueOrOverdue) {
-        count++
-      }
-    }
-    return count
+        targetDays: cadence.targetDays,
+      }).status
+    })
+    // Same "needs" number the planner tiles/chips show (incl. never-posted).
+    return summarizeReminderStatuses(statuses).needs
     // manualVersion triggers re-evaluation when manual posts are added/removed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectsQ.data, postsQ.data, manualVersion])

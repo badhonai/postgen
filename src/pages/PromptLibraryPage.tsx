@@ -13,7 +13,7 @@ import PromptComposerSheet, { type ComposerForm } from '../features/prompts/Prom
 import PromptDetailSheet from '../features/prompts/PromptDetailSheet'
 import ReferenceMediaPicker from '../features/prompts/ReferenceMediaPicker'
 import RefThumb from '../features/prompts/RefThumb'
-import { ErrorBox, Spinner } from '../components/ui'
+import { Button, ErrorBox, Spinner } from '../components/ui'
 import ShareDialog from '../features/shares/ShareDialog'
 import { useProjects } from '../features/projects/api'
 
@@ -43,6 +43,7 @@ export default function PromptLibraryPage() {
   const [filter, setFilter] = useState<'all' | 'global' | string>('all')
 
   const closeSheet = () => setSheetOpen(false)
+  const busy = createPrompt.isPending || updatePrompt.isPending
 
   const openNew = () => {
     setEditing(null)
@@ -66,7 +67,7 @@ export default function PromptLibraryPage() {
   }
 
   const save = async () => {
-    if (!form.prompt.trim()) return
+    if (!form.prompt.trim() || busy) return
     const payload = {
       ...form,
       referenceAssetIds: refs,
@@ -74,10 +75,14 @@ export default function PromptLibraryPage() {
       useReferenceImages: useRefs,
       colorCodes: colors,
     }
-    if (editing) {
-      await updatePrompt.mutateAsync({ id: editing.id, ...payload })
-    } else {
-      await createPrompt.mutateAsync(payload)
+    try {
+      if (editing) {
+        await updatePrompt.mutateAsync({ id: editing.id, ...payload })
+      } else {
+        await createPrompt.mutateAsync(payload)
+      }
+    } catch {
+      return // sheet stays open; sheetError shows why
     }
     setEditing(null)
     setForm(EMPTY)
@@ -85,16 +90,21 @@ export default function PromptLibraryPage() {
     setPromptProjects([])
     setUseRefs(false)
     setColors([])
+    // A project/global filter could hide the prompt just saved.
+    setFilter('all')
     closeSheet()
   }
 
   const remove = async (id: string) => {
-    await deletePrompt.mutateAsync(id)
+    try {
+      await deletePrompt.mutateAsync(id)
+    } catch {
+      return // detail sheet stays open and shows deleteError
+    }
     setViewing(null)
     if (editing?.id === id) closeSheet()
   }
 
-  const busy = createPrompt.isPending || updatePrompt.isPending
   const list = prompts.data?.prompts ?? []
   const globalCount = list.filter((p) => (p.project_ids ?? []).length === 0).length
   const countForProject = (id: string) => list.filter((p) => (p.project_ids ?? []).includes(id)).length
@@ -158,7 +168,7 @@ export default function PromptLibraryPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter(chip.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                  className={`flex min-h-11 max-w-full items-center rounded-full px-3.5 py-1.5 text-left text-xs font-extrabold break-words transition active:scale-95 ${
                     active ? 'bg-ink text-white shadow-[0_8px_18px_rgba(47,43,94,0.3)]' : 'bg-white/55 text-ink hover:bg-white/75'
                   }`}
                 >
@@ -190,20 +200,27 @@ export default function PromptLibraryPage() {
             <div className="pg-glass rounded-[22px] p-7 text-center">
               <p className="text-sm font-semibold text-ink-soft">No prompts yet.</p>
               <p className="mx-auto mt-1.5 max-w-[240px] text-xs font-semibold text-ink-soft">
-                Tap the <span className="text-ink">+</span> button to create your first prompt and the
-                agent can start using it.
+                Create your first prompt and the agent can start using it.
               </p>
+              <Button className="mt-4 min-h-11" onClick={openNew}>
+                + New prompt
+              </Button>
             </div>
           ) : visible.length === 0 ? (
             <div className="pg-glass rounded-[22px] p-7 text-center">
               <p className="text-sm font-semibold text-ink-soft">Nothing under this filter yet.</p>
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                className="mt-2 text-xs font-extrabold text-ink underline underline-offset-2"
-              >
-                Show all prompts
-              </button>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className="inline-flex min-h-11 items-center px-3 text-xs font-extrabold text-ink underline underline-offset-2"
+                >
+                  Show all prompts
+                </button>
+                <Button className="min-h-11" onClick={openNew}>
+                  + New prompt
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 items-start gap-3.5">
@@ -213,7 +230,7 @@ export default function PromptLibraryPage() {
                   prompt={p}
                   index={i}
                   projectNames={(p.project_ids ?? []).map(projectName)}
-                  onOpen={() => setViewing(p)}
+                  onOpen={() => { deletePrompt.reset(); setViewing(p) }}
                 />
               ))}
             </div>
@@ -227,6 +244,9 @@ export default function PromptLibraryPage() {
           prompt={viewing}
           projectNames={(viewing.project_ids ?? []).map(projectName)}
           deletePending={deletePrompt.isPending}
+          deleteError={
+            deletePrompt.error ? errorMessage(deletePrompt.error, 'Could not delete this prompt.') : null
+          }
           onClose={() => setViewing(null)}
           onEdit={() => openEdit(viewing)}
           onDelete={() => void remove(viewing.id)}

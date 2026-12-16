@@ -5,15 +5,15 @@ import { Button } from '../../components/ui'
 
 function SimilarRow({ post }: { post: SimilarPost }) {
   return (
-    <li className="flex items-center justify-between gap-3 rounded-[16px] bg-white/50 px-3.5 py-2.5">
-      <Link to={`/posts/${post.id}`} className="min-w-0 truncate text-sm font-bold text-ink hover:underline">
+    <li className="flex items-center justify-between gap-3 rounded-[16px] bg-white/50 px-3.5 py-1.5">
+      <Link to={`/posts/${post.id}`} className="flex min-h-11 min-w-0 items-center truncate text-sm font-bold text-ink hover:underline">
         {post.title || 'Untitled post'}
       </Link>
       <span
         className={
           post.similarity >= 0.65
-            ? 'shrink-0 rounded-full bg-rose-soft/70 px-2 py-0.5 text-xs font-bold text-rose-700'
-            : 'shrink-0 rounded-full bg-white/65 px-2 py-0.5 text-xs font-bold text-ink-soft'
+            ? 'shrink-0 rounded-full bg-rose-soft/70 px-2.5 py-1 text-xs font-extrabold text-rose-700'
+            : 'shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-extrabold text-ink'
         }
       >
         {Math.round(post.similarity * 100)}% similar
@@ -44,8 +44,9 @@ export default function DuplicateDialog({
   }, [onCancel])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-sm">
-      <div className="pg-glass-strong max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-[28px] p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 pb-[max(env(safe-area-inset-bottom),1rem)] backdrop-blur-sm">
+      <div role="alertdialog" aria-modal="true" aria-label="Repeat post detected"
+        className="pg-glass-strong max-h-[80dvh] w-full max-w-lg overflow-y-auto rounded-[28px] p-6">
         <h2 className="pg-title text-xl text-ink">⚠️ Repeat post detected</h2>
         <p className="mt-2 text-sm font-semibold text-ink-soft">
           {duplicateOf ? (
@@ -73,7 +74,7 @@ export default function DuplicateDialog({
           PostGen blocks repeats — only save if this is an intentional variant.
         </p>
 
-        <div className="mt-6 flex gap-3">
+        <div className="mt-6 flex flex-wrap gap-3">
           <Button onClick={onSaveAnyway} disabled={busy}>
             {busy ? 'Saving…' : 'Save anyway (intentional variant)'}
           </Button>

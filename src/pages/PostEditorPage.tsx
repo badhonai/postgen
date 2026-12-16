@@ -17,7 +17,7 @@ import { POST_TYPES, STATUS_DOT, STATUS_LABEL, type Asset, type PostStatus } fro
 import PostForm from '../features/posts/PostForm'
 import ShareDialog from '../features/shares/ShareDialog'
 import DuplicateDialog from '../features/posts/DuplicateDialog'
-import { Button, ErrorBox, Spinner } from '../components/ui'
+import { Button, ButtonSpinner, ErrorBox, Skeleton } from '../components/ui'
 
 /**
  * The one-tap status moves offered on the edit page, per current status.
@@ -72,6 +72,16 @@ export default function PostEditorPage() {
   const [postedError, setPostedError] = useState<string | null>(null)
   const [statusNote, setStatusNote] = useState<string | null>(null)
   const [autosavedAt, setAutosavedAt] = useState<number | null>(null)
+  // Explicit-save lifecycle: `saving` covers the duplicate check too
+  // (savePost.isPending only covers the mutation), so the dock shows
+  // progress and stays disabled for the whole save, not half of it.
+  const [saving, setSaving] = useState(false)
+  const [saveToast, setSaveToast] = useState<string | null>(null)
+  const toastTimerRef = useRef<number | undefined>(undefined)
+  // Single-flight guard shared by autosave + explicit save: a second
+  // explicit save joins the in-flight one instead of creating a
+  // duplicate post (new posts have no id until the first save lands).
+  const saveFlightRef = useRef<{ kind: 'explicit' | 'autosave'; promise: Promise<void> } | null>(null)
 
   const previousStatusRef = useRef<PostStatus>('draft')
   const latestRef = useRef<SavePostInput | null>(null)
@@ -145,17 +155,27 @@ export default function PostEditorPage() {
     ])
 
   useEffect(() => {
-    return () => window.clearTimeout(timerRef.current)
+    return () => {
+      window.clearTimeout(timerRef.current)
+      window.clearTimeout(toastTimerRef.current)
+    }
   }, [])
 
-  const runAutosave = async () => {
+  const showSaveToast = (message: string) => {
+    setSaveToast(message)
+    window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setSaveToast(null), 2600)
+  }
+
+  const runAutosave = async (): Promise<void> => {
     const snap = latestRef.current
-    if (!snap?.postId || dupCheck || savePost.isPending) return
+    if (!snap?.postId || dupCheck || savePost.isPending || saveFlightRef.current) return
     if (snap.type === 'artwork') return
     if (snap.status !== 'idea' && snap.status !== 'draft') return
     if (serialize(snap) === lastSavedRef.current) return
     const tweets = snap.tweets.map((t) => t.trim()).filter(Boolean)
     if (tweets.length === 0) return
+    const flight = (async () => {
     try {
       const check = await checkDuplicates(tweets, {
         excludePostId: snap.postId,
@@ -173,6 +193,13 @@ export default function PostEditorPage() {
       setAutosavedAt(Date.now())
     } catch {
       /* autosave is best-effort — explicit save reports errors */
+    }
+    })()
+    saveFlightRef.current = { kind: 'autosave', promise: flight }
+    try {
+      await flight
+    } finally {
+      if (saveFlightRef.current?.promise === flight) saveFlightRef.current = null
     }
   }
 
@@ -206,8 +233,20 @@ export default function PostEditorPage() {
   if (!isNew && post.isPending) {
     return (
       <main className="pg-shell">
-        <div className="mx-auto max-w-[440px] px-5 pt-10">
-          <Spinner />
+        <div
+          className="mx-auto max-w-[440px] px-5 pt-6 sm:max-w-[560px] lg:max-w-[680px]"
+          role="status"
+          aria-label="Loading post"
+        >
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-11 w-11 rounded-full" />
+            <div className="flex-1">
+              <Skeleton className="h-7 w-40 rounded-full" />
+              <Skeleton className="mt-2 h-3.5 w-56 rounded-full" />
+            </div>
+          </div>
+          <Skeleton className="mt-6 h-11 w-64 rounded-full" />
+          <Skeleton className="mt-5 h-72 w-full rounded-[26px]" label="Loading post…" />
         </div>
       </main>
     )
@@ -216,7 +255,7 @@ export default function PostEditorPage() {
   if (!isNew && post.error) {
     return (
       <main className="pg-shell">
-        <div className="mx-auto max-w-[440px] px-5 pt-10">
+        <div className="mx-auto max-w-[440px] px-5 pt-10 sm:max-w-[560px] lg:max-w-[680px]">
           <ErrorBox message={post.error instanceof Error ? post.error.message : 'Failed to load post'} />
         </div>
       </main>
@@ -226,9 +265,12 @@ export default function PostEditorPage() {
   if (!isNew && !post.data) {
     return (
       <main className="pg-shell">
-        <div className="mx-auto max-w-[440px] px-5 pt-10">
+        <div className="mx-auto max-w-[440px] px-5 pt-10 sm:max-w-[560px] lg:max-w-[680px]">
           <h1 className="pg-title text-2xl text-ink">Post not found</h1>
-          <Link to="/dashboard" className="mt-4 inline-block text-sm font-bold text-ink underline underline-offset-2">
+          <Link
+            to="/dashboard"
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-ink underline underline-offset-2"
+          >
             ← Back to dashboard
           </Link>
         </div>
@@ -274,7 +316,7 @@ export default function PostEditorPage() {
   if (!initial) {
     return (
       <main className="pg-shell">
-        <div className="mx-auto max-w-[440px] px-5 pt-10">
+        <div className="mx-auto max-w-[440px] px-5 pt-10 sm:max-w-[560px] lg:max-w-[680px]">
           <ErrorBox message="Missing project — create this post from a project page." />
         </div>
       </main>
@@ -290,11 +332,13 @@ export default function PostEditorPage() {
       contentText: check.contentText,
       contentHash: check.contentHash,
     })
+    lastSavedRef.current = serialize(input)
+    showSaveToast('Saved ✓')
     if (isNew) navigate(editorHref(savedId), { replace: true })
     else setDupCheck(null)
   }
 
-  const handleSubmit = async (input: SavePostInput) => {
+  const doSubmit = async (input: SavePostInput) => {
     setFormError(null)
     // Artworks: caption optional, no no-repeat gate — the image is the
     // identity. Save as one (possibly empty) anchor block so media sticks.
@@ -309,6 +353,7 @@ export default function PostEditorPage() {
           contentHash: caption ? await sha256Hex(caption) : '',
         })
         lastSavedRef.current = serialize({ ...input, tweets: [caption] })
+        showSaveToast('Artwork saved ✓')
         if (isNew) navigate(editorHref(savedId), { replace: true })
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'Failed to save artwork')
@@ -344,9 +389,31 @@ export default function PostEditorPage() {
     }
   }
 
+  /**
+   * Single-flight explicit save. A repeat tap / ⌘S while a save is in
+   * flight joins that save (never queues a second create for a new
+   * post). If an autosave is running, wait for it, then run the full
+   * explicit save so the duplicate gate still applies.
+   */
+  const handleSubmit = async (input: SavePostInput): Promise<void> => {
+    const flight = saveFlightRef.current
+    if (flight?.kind === 'explicit') return flight.promise
+    if (flight?.kind === 'autosave') {
+      await flight.promise.catch(() => undefined)
+      return handleSubmit(input)
+    }
+    setSaving(true)
+    const promise = doSubmit(input).finally(() => {
+      setSaving(false)
+      if (saveFlightRef.current?.promise === promise) saveFlightRef.current = null
+    })
+    saveFlightRef.current = { kind: 'explicit', promise }
+    return promise
+  }
+
   /** One-tap status move (Approve / Publish / Send to Approved…). */
   const changeStatus = (to: PostStatus) => {
-    if (!postData) return
+    if (!postData || setPostStatus.isPending) return
     setStatusNote(null)
     setPostStatus.mutate(
       { id: postData.id, status: to },
@@ -415,6 +482,7 @@ export default function PostEditorPage() {
    * fallback for desktop, where the image is attached by hand.
    */
   const shareToX = async () => {
+    if (sharing) return
     setMenuOpen(false)
     setSharing(true)
     const { text: shareText, media: shareMedia } = shareContent()
@@ -467,7 +535,7 @@ export default function PostEditorPage() {
 
   return (
     <main className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-6 pb-16">
+      <div className="mx-auto max-w-[440px] px-5 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[calc(11rem+env(safe-area-inset-bottom))] sm:max-w-[560px] lg:max-w-[680px]">
         {/* ── header: title on its own line, actions on a row beneath it ── */}
         <header className="space-y-3">
           <div className="flex items-center gap-3">
@@ -500,6 +568,8 @@ export default function PostEditorPage() {
                 <button
                   type="button"
                   aria-label="More actions"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((v) => !v)}
                   className="pg-glass flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold text-ink transition active:scale-95"
                 >
@@ -513,7 +583,8 @@ export default function PostEditorPage() {
                       className="fixed inset-0 z-30 cursor-default"
                       onClick={() => setMenuOpen(false)}
                     />
-                    <div className="pg-glass-strong absolute right-0 z-40 mt-2 w-40 overflow-hidden rounded-2xl p-1.5 shadow-[0_18px_40px_rgba(70,60,130,0.22)]">
+                    <div role="menu"
+                      className="pg-glass-strong absolute right-0 z-40 mt-2 w-44 overflow-hidden rounded-2xl p-1.5 shadow-[0_18px_40px_rgba(70,60,130,0.22)]">
                       <button
                         type="button"
                         onClick={() => {
@@ -525,7 +596,7 @@ export default function PostEditorPage() {
                             'copy',
                           )
                         }}
-                        className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70"
+                        className="flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70"
                       >
                         {copied === 'copy' ? 'Copied ✓' : 'Copy text'}
                       </button>
@@ -542,7 +613,7 @@ export default function PostEditorPage() {
                               }),
                           })
                         }}
-                        className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-rose-700 transition hover:bg-white/70 disabled:opacity-50"
+                        className="flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-rose-700 transition hover:bg-white/70 disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -558,10 +629,11 @@ export default function PostEditorPage() {
         {/* ── status bar: current state + the one-tap move for it ── */}
         {!isNew && postData && !isArtworkPost ? (
           <div className="mt-4">
-            <div className="flex items-center gap-2">
-              <span className="pg-glass flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-extrabold text-ink">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="pg-glass flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-extrabold text-ink" aria-label={`Current status: ${STATUS_LABEL[postData.status] ?? postData.status}`}>
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-full ring-1 ring-ink/20"
                   style={{ background: STATUS_DOT[postData.status] ?? '#a09cc4' }}
                 />
                 {STATUS_LABEL[postData.status] ?? postData.status}
@@ -570,7 +642,7 @@ export default function PostEditorPage() {
                 <Button
                   key={a.to}
                   variant={a.primary ? 'accent' : 'ghost'}
-                  className="flex-1 py-2.5"
+                  className="min-w-32 flex-1 py-2.5"
                   disabled={setPostStatus.isPending}
                   onClick={() => changeStatus(a.to)}
                 >
@@ -581,7 +653,7 @@ export default function PostEditorPage() {
               ))}
             </div>
             {statusNote ? (
-              <p className="mt-2 text-center text-xs font-extrabold text-emerald-700">{statusNote}</p>
+              <p role="status" className="mt-2 text-center text-xs font-extrabold text-emerald-800 dark:text-emerald-300">{statusNote}</p>
             ) : null}
             {setPostStatus.error ? (
               <div className="mt-2">
@@ -615,7 +687,8 @@ export default function PostEditorPage() {
             </p>
             <button
               type="button"
-              className="shrink-0 font-bold text-ink-soft hover:text-ink"
+              aria-label="Dismiss similar post warning"
+              className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-ink transition hover:bg-white/50"
               onClick={() => setSimilarBanner(null)}
             >
               ✕
@@ -628,7 +701,7 @@ export default function PostEditorPage() {
           <PostForm
             key={initial.postId ?? `new:${initial.projectId}`}
             initial={initial}
-            busy={savePost.isPending}
+            busy={saving || savePost.isPending}
             error={formError ?? (savePost.error instanceof Error ? savePost.error.message : null)}
             blacklist={projectBlacklist(project.data?.brand_voice)}
             project={project.data}
@@ -641,7 +714,7 @@ export default function PostEditorPage() {
 
         {/* ── sticky action dock: the most-used actions (Post on X, Save,
               Previous/Next) stay in thumb reach at all times ── */}
-        <div className="sticky bottom-3 z-30 mt-6">
+        <div className="sticky bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 mt-6" aria-busy={saving}>
           <div className="pg-glass-strong rounded-[26px] p-2 shadow-[0_18px_40px_rgba(70,60,130,0.22)]">
             {!isNew && postData ? (
               <div className="flex gap-2">
@@ -657,40 +730,43 @@ export default function PostEditorPage() {
                   <Button
                     variant="accent"
                     className="flex-1 py-3 text-[15px]"
-                    disabled={sharing}
+                    disabled={sharing || saving}
                     onClick={() => void shareToX()}
                   >
+                    {sharing ? <ButtonSpinner /> : null}
                     {sharing ? 'Opening…' : 'Post on X'}
                   </Button>
                 )}
                 <Button
                   className="flex-1 py-3 text-[15px]"
-                  disabled={savePost.isPending}
+                  disabled={saving}
                   onClick={() => {
                     if (latestRef.current) void handleSubmit(latestRef.current)
                   }}
                 >
-                  {savePost.isPending ? 'Saving…' : 'Save'}
+                  {saving ? <ButtonSpinner /> : null}
+                  {saving ? 'Saving…' : 'Save'}
                 </Button>
               </div>
             ) : (
               <Button
                 className="w-full py-3 text-[15px]"
-                disabled={savePost.isPending}
+                disabled={saving}
                 onClick={() => {
                   if (latestRef.current) void handleSubmit(latestRef.current)
                 }}
               >
-                {savePost.isPending ? 'Saving…' : initial.type === 'artwork' ? 'Save artwork' : 'Save post'}
+                {saving ? <ButtonSpinner /> : null}
+                {saving ? 'Saving…' : initial.type === 'artwork' ? 'Save artwork' : 'Save post'}
               </Button>
             )}
             {!isNew && postData ? (
               <nav aria-label="Posts" className="mt-1.5 flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={!prevPost}
+                  disabled={!prevPost || saving}
                   onClick={() => prevPost && goToPost(prevPost.id)}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-ink transition hover:bg-white/60 active:scale-95 disabled:opacity-35 disabled:hover:bg-transparent"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-ink transition hover:bg-white/60 active:scale-95 disabled:opacity-35 disabled:hover:bg-transparent"
                 >
                   ← Previous
                 </button>
@@ -699,9 +775,9 @@ export default function PostEditorPage() {
                 </span>
                 <button
                   type="button"
-                  disabled={!nextPost}
+                  disabled={!nextPost || saving}
                   onClick={() => nextPost && goToPost(nextPost.id)}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-ink transition hover:bg-white/60 active:scale-95 disabled:opacity-35 disabled:hover:bg-transparent"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-ink transition hover:bg-white/60 active:scale-95 disabled:opacity-35 disabled:hover:bg-transparent"
                 >
                   Next →
                 </button>
@@ -711,10 +787,21 @@ export default function PostEditorPage() {
         </div>
 
 
+        {saveToast ? (
+          <div
+            role="status"
+            className="pointer-events-none fixed inset-x-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
+          >
+            <p className="rounded-full bg-ink px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_14px_34px_rgba(47,43,94,0.4)]">
+              {saveToast}
+            </p>
+          </div>
+        ) : null}
+
         {artworkDownloadedAsk && postData && isArtworkPost ? (
-          <div className="fixed inset-0 z-50 flex items-end bg-ink/45 px-3 pt-10 pb-6" onClick={() => setArtworkDownloadedAsk(false)}>
+          <div className="fixed inset-0 z-50 flex items-end bg-ink/45 px-3 pt-10 pb-[max(env(safe-area-inset-bottom),1.5rem)]" onClick={() => setArtworkDownloadedAsk(false)}>
             <div
-              className="pg-glass-strong mx-auto w-full max-w-[440px] rounded-[26px] p-5"
+              className="pg-glass-strong mx-auto w-full max-w-[440px] rounded-[26px] p-5 sm:max-w-[520px]"
               onClick={(e) => e.stopPropagation()}
             >
               <h2 className="pg-title text-xl text-ink">Did it download?</h2>
@@ -744,7 +831,7 @@ export default function PostEditorPage() {
         ) : null}
 
         {postedAsk && postData ? (
-          <div className="fixed inset-0 z-50 flex items-end bg-ink/45 px-3 pt-10 pb-6" onClick={() => setPostedAsk(false)}>
+          <div className="fixed inset-0 z-50 flex items-end bg-ink/45 px-3 pt-10 pb-[max(env(safe-area-inset-bottom),1.5rem)]" onClick={() => setPostedAsk(false)}>
             <div
               className="pg-glass-strong mx-auto w-full max-w-[440px] rounded-[26px] p-5 shadow-[0_18px_40px_rgba(70,60,130,0.22)]"
               onClick={(e) => e.stopPropagation()}
@@ -821,12 +908,20 @@ export default function PostEditorPage() {
           <DuplicateDialog
             duplicateOf={dupCheck.duplicateOf}
             similar={dupCheck.similar}
-            busy={savePost.isPending}
+            busy={saving || savePost.isPending}
             onSaveAnyway={() => {
-              void persist(pendingInput, dupCheck).catch((err) => {
-                setFormError(err instanceof Error ? err.message : 'Failed to save')
-                setDupCheck(null)
-              })
+              if (saveFlightRef.current) return
+              setSaving(true)
+              const promise = persist(pendingInput, dupCheck)
+                .catch((err) => {
+                  setFormError(err instanceof Error ? err.message : 'Failed to save')
+                  setDupCheck(null)
+                })
+                .finally(() => {
+                  setSaving(false)
+                  if (saveFlightRef.current?.promise === promise) saveFlightRef.current = null
+                })
+              saveFlightRef.current = { kind: 'explicit', promise }
             }}
             onCancel={() => {
               setDupCheck(null)

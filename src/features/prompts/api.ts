@@ -103,7 +103,15 @@ export function useCreateImagePrompt() {
       if (error) throw error
       return data as ImagePrompt
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: PROMPTS_KEY }),
+    onSuccess: (created) => {
+      // Land in the list (and dashboard count) now, not after a refetch.
+      qc.setQueryData<PromptsResult>(PROMPTS_KEY, (prev) =>
+        prev && !prev.prompts.some((p) => p.id === created.id)
+          ? { ...prev, prompts: [created, ...prev.prompts] }
+          : prev,
+      )
+      void qc.invalidateQueries({ queryKey: PROMPTS_KEY })
+    },
   })
 }
 
@@ -111,7 +119,7 @@ export function useUpdateImagePrompt() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, ...input }: PromptInput & { id: string }) => {
-      const { error } = await supabase!
+      const { data, error } = await supabase!
         .from('image_prompts')
         .update({
           name: input.name.trim() || 'Untitled prompt',
@@ -123,9 +131,48 @@ export function useUpdateImagePrompt() {
           color_codes: (input.colorCodes ?? []).map((c) => normalizeHex(c) ?? c),
         })
         .eq('id', id)
+        .select()
+        .single()
       if (error) throw error
+      return data as ImagePrompt
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: PROMPTS_KEY }),
+    onMutate: async ({ id, ...input }) => {
+      await qc.cancelQueries({ queryKey: PROMPTS_KEY })
+      const prev = qc.getQueryData<PromptsResult>(PROMPTS_KEY)
+      qc.setQueryData<PromptsResult>(PROMPTS_KEY, (cur) =>
+        cur
+          ? {
+              ...cur,
+              prompts: cur.prompts.map((p) =>
+                p.id === id
+                  ? {
+                      ...p,
+                      name: input.name.trim() || 'Untitled prompt',
+                      prompt: input.prompt.trim(),
+                      notes: input.notes?.trim() ?? '',
+                      reference_asset_ids: input.referenceAssetIds ?? [],
+                      project_ids: input.projectIds ?? [],
+                      use_reference_images: input.useReferenceImages ?? false,
+                      color_codes: (input.colorCodes ?? []).map((c) => normalizeHex(c) ?? c),
+                    }
+                  : p,
+              ),
+            }
+          : cur,
+      )
+      return { prev }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(PROMPTS_KEY, ctx.prev)
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData<PromptsResult>(PROMPTS_KEY, (cur) =>
+        cur
+          ? { ...cur, prompts: cur.prompts.map((p) => (p.id === updated.id ? updated : p)) }
+          : cur,
+      )
+      void qc.invalidateQueries({ queryKey: PROMPTS_KEY })
+    },
   })
 }
 
@@ -133,10 +180,26 @@ export function useDeleteImagePrompt() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase!.from('image_prompts').delete().eq('id', id)
+      const { data, error } = await supabase!
+        .from('image_prompts')
+        .delete()
+        .eq('id', id)
+        .select('id')
       if (error) throw error
+      if (!data?.length) throw new Error('Prompt could not be deleted. It may already be gone.')
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: PROMPTS_KEY }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: PROMPTS_KEY })
+      const prev = qc.getQueryData<PromptsResult>(PROMPTS_KEY)
+      qc.setQueryData<PromptsResult>(PROMPTS_KEY, (cur) =>
+        cur ? { ...cur, prompts: cur.prompts.filter((p) => p.id !== id) } : cur,
+      )
+      return { prev }
+    },
+    onError: (_err, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(PROMPTS_KEY, ctx.prev)
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: PROMPTS_KEY }),
   })
 }
 

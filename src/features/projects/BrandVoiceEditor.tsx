@@ -38,6 +38,7 @@ export default function BrandVoiceEditor({
 
       <Field label="Blacklist words / symbols">
         <Input
+          className="min-h-11"
           value={blacklistText}
           onChange={(e) => {
             setBlacklistText(e.target.value)

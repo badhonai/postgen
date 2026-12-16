@@ -3,7 +3,7 @@ import { cn } from '../lib/cn'
 import { usePendingShareCount } from '../features/shares/api'
 import { useDueProjectsCount } from '../lib/cadence'
 
-export type TabBarActive = 'projects' | 'plan' | 'inbox' | 'settings'
+export type TabBarActive = 'projects' | 'plan' | 'inbox' | 'settings' | 'none'
 
 /**
  * Mobile bottom tab bar — frosted glass dock with Projects, Plan & History,
@@ -22,9 +22,12 @@ export default function TabBar({
   const dueCount = useDueProjectsCount()
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[max(env(safe-area-inset-bottom),10px)]">
-      <div className="mx-auto flex max-w-[440px] items-end justify-center px-4">
-        <div className="pg-glass-strong pointer-events-auto flex w-full items-center justify-between rounded-full px-3 py-2 shadow-[0_12px_32px_rgba(70,60,130,0.18)]">
+    <nav
+      aria-label="Main"
+      className="pg-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[max(env(safe-area-inset-bottom),10px)]"
+    >
+      <div className="mx-auto flex max-w-[440px] items-end justify-center px-4 sm:max-w-[520px]">
+        <div className="pg-glass-strong pointer-events-auto flex w-full items-center justify-between gap-1 rounded-full px-2 py-1.5 shadow-[0_12px_32px_rgba(70,60,130,0.18)]">
           <TabButton
             label="Projects"
             active={active === 'projects'}
@@ -61,7 +64,7 @@ export default function TabBar({
             type="button"
             onClick={onPlus ?? (() => navigate('/dashboard'))}
             aria-label="New project"
-            className="pg-fab -mt-7 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-lg transition active:scale-95"
+            className="pg-fab -mt-7 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink text-white shadow-lg transition active:scale-95 focus-visible:ring-2 focus-visible:ring-ink/50 focus-visible:outline-none"
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
               <path d="M12 5v14M5 12h14" />
@@ -96,7 +99,7 @@ export default function TabBar({
           />
         </div>
       </div>
-    </div>
+    </nav>
   )
 }
 
@@ -122,9 +125,15 @@ function TabButton({
       type="button"
       onClick={onClick}
       title={title}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex w-15 flex-col items-center gap-0.5 rounded-2xl py-1 transition active:scale-95',
-        active ? 'text-ink font-extrabold' : 'text-ink-soft hover:text-ink',
+        'relative flex min-h-[52px] w-15 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 transition active:scale-95',
+        'focus-visible:ring-2 focus-visible:ring-ink/50 focus-visible:outline-none',
+        // Clear active pill (butter fill + ring), not just bolder text:
+        // at a glance / in sunlight the old state was invisible.
+        active
+          ? 'bg-butter font-extrabold text-ink shadow-[0_6px_16px_rgba(242,193,78,0.45)] ring-1 ring-butter-deep/60'
+          : 'font-bold text-ink-soft hover:text-ink',
       )}
     >
       <div className="relative flex items-center justify-center">
@@ -132,15 +141,16 @@ function TabButton({
         {badge ? (
           <span
             className={cn(
-              'absolute -top-1.5 -right-3 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[8.5px] font-black text-white shadow-2xs ring-2 ring-white/80 whitespace-nowrap',
-              badgeColor === 'amber' ? 'bg-amber-500' : 'bg-rose-500',
+              'absolute -top-1.5 -right-3 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] leading-none font-black whitespace-nowrap text-white shadow-2xs ring-2 ring-white/80',
+              // 700 shades: white on amber-500/rose-500 was under AA at this size
+              badgeColor === 'amber' ? 'bg-amber-700' : 'bg-rose-700',
             )}
           >
             {badge}
           </span>
         ) : null}
       </div>
-      <span className="text-[10px] font-bold tracking-tight">{label}</span>
+      <span className="text-[11px] leading-none font-extrabold tracking-tight">{label}</span>
     </button>
   )
 }

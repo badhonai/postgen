@@ -23,8 +23,8 @@ export type SwipeAction = {
 }
 
 const TONE_CLASS: Record<SwipeTone, string> = {
-  approve: 'bg-[#34c98e] text-white',
-  publish: 'bg-[#4f7dff] text-white',
+  approve: 'bg-[#0b7a55] text-white',
+  publish: 'bg-[#2f56c4] text-white',
   delete: 'bg-rose-soft text-rose-700',
 }
 

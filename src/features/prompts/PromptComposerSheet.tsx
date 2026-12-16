@@ -93,7 +93,7 @@ export default function PromptComposerSheet({
 
         <div className="mt-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="pg-title text-lg text-ink">
+            <h2 className="pg-title line-clamp-2 text-lg leading-tight break-words text-ink">
               {editing ? `Edit “${editing.name}”` : 'New prompt'}
             </h2>
             <p className="mt-0.5 text-[11px] font-bold text-ink-soft">
@@ -104,7 +104,7 @@ export default function PromptComposerSheet({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="pg-glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+            className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -114,6 +114,7 @@ export default function PromptComposerSheet({
 
         <div className="mt-4 space-y-3">
           <Input
+            className="min-h-11"
             value={form.name}
             onChange={(e) => set({ name: e.target.value })}
             placeholder="Name — e.g. Neon poster"
@@ -151,7 +152,7 @@ export default function PromptComposerSheet({
                             : [...selectedProjectIds, proj.id],
                         )
                       }
-                      className={`rounded-full px-2.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                      className={`flex min-h-11 max-w-full items-center rounded-full px-3 py-1.5 text-left text-xs font-extrabold break-words transition active:scale-95 ${
                         on ? 'bg-ink text-white' : 'bg-white/55 text-ink-soft hover:bg-white/75'
                       }`}
                     >
@@ -173,7 +174,7 @@ export default function PromptComposerSheet({
               <span className="text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
                 Cover media · {refs.length}
               </span>
-              <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={onPick}>
+              <Button variant="ghost" className="min-h-11 px-4 py-1 text-xs" onClick={onPick}>
                 {refs.length ? 'Change' : 'Add'}
               </Button>
             </div>
@@ -190,9 +191,9 @@ export default function PromptComposerSheet({
                       type="button"
                       aria-label="Remove cover image"
                       onClick={() => onRefs(refs.filter((x) => x !== id))}
-                      className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[10px] font-bold text-white"
+                      className="absolute -top-3 -right-3 flex h-11 w-11 items-center justify-center rounded-full"
                     >
-                      ✕
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[10px] font-bold text-white">✕</span>
                     </button>
                   </span>
                 ))}
@@ -208,7 +209,7 @@ export default function PromptComposerSheet({
               role="switch"
               aria-checked={useRefs}
               onClick={() => onUseRefs(!useRefs)}
-              className="mt-3 flex w-full items-center gap-3 rounded-[16px] bg-white/45 px-3 py-2.5 text-left transition active:scale-[0.99]"
+              className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-[16px] bg-white/45 px-3 py-2.5 text-left transition active:scale-[0.99]"
             >
               <span
                 className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
@@ -248,9 +249,9 @@ export default function PromptComposerSheet({
                       type="button"
                       aria-label={`Remove ${c}`}
                       onClick={() => onColors(colors.filter((x) => x !== c))}
-                      className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-ink/8 text-[10px] text-ink-soft hover:text-ink"
+                      className="-my-2.5 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[10px] text-ink-soft hover:text-ink"
                     >
-                      ✕
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink/8">✕</span>
                     </button>
                   </span>
                 ))}
@@ -263,7 +264,7 @@ export default function PromptComposerSheet({
                   aria-label="Pick a color"
                   value={normalizeHex(colorDraft) ?? '#FF1E2D'}
                   onChange={(e) => setColorDraft(e.target.value.toUpperCase())}
-                  className="h-9 w-9 cursor-pointer rounded-full border border-white/70 bg-white/60 p-1"
+                  className="h-11 w-11 cursor-pointer rounded-full border border-white/70 bg-white/60 p-1"
                 />
               </span>
               <Input
@@ -276,23 +277,36 @@ export default function PromptComposerSheet({
                   }
                 }}
                 placeholder="#FF1E2D"
-                className="min-w-0 flex-1 py-2"
+                className="min-h-11 min-w-0 flex-1 py-2"
               />
-              <Button variant="ghost" className="shrink-0 px-3 py-2 text-xs" onClick={addColor}>
+              <Button variant="ghost" className="min-h-11 shrink-0 px-4 py-2 text-xs" onClick={addColor}>
                 Add
               </Button>
             </div>
             {colorError ? <p className="mt-1 text-[11px] font-bold text-rose-700">{colorError}</p> : null}
           </div>
 
+          {!form.prompt.trim() ? (
+            <p className="text-[11px] font-bold text-ink-soft">
+              Write the prompt text above to enable {editing ? 'Save changes' : 'Create prompt'}.
+              Name is optional.
+            </p>
+          ) : null}
           <div className="flex items-center gap-2 pt-1">
-            {editing ? (
-              <Button variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-            ) : null}
-            <Button className="ml-auto" disabled={busy || !form.prompt.trim()} onClick={onSave}>
-              {busy ? '…' : editing ? 'Save changes' : 'Create prompt'}
+            <Button variant="ghost" className="min-h-11" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              className="ml-auto flex min-h-11 min-w-40 items-center justify-center gap-2 whitespace-nowrap"
+              disabled={busy || !form.prompt.trim()}
+              aria-busy={busy}
+              title={!form.prompt.trim() ? 'Write the prompt text first' : undefined}
+              onClick={onSave}
+            >
+              {busy ? (
+                <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : null}
+              {busy ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create prompt'}
             </Button>
           </div>
 

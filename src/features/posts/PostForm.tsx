@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Asset, CaptionPreset, PostCategory, PostStatus, PostType, Project } from '../../lib/types'
 import {
   CATEGORY_LABELS,
@@ -15,7 +15,7 @@ import {
 import { blacklistHits } from '../../lib/blacklist'
 import { weightedLength } from '../../lib/text'
 import { useAssetUrl } from '../../lib/media'
-import { Button, ErrorBox, Input, Select } from '../../components/ui'
+import { ErrorBox, Input, Select } from '../../components/ui'
 import AssetPickerDialog from '../media/AssetPickerDialog'
 import type { SavePostInput } from './api'
 
@@ -68,16 +68,22 @@ function CardHead({
         <p className="truncate text-xs font-bold text-ink-soft">@{project?.x_username ?? 'project'}</p>
       </div>
       {badge ? (
-        <span className="ml-auto shrink-0 rounded-full bg-butter px-2 py-0.5 text-[10px] font-extrabold text-ink">
+        <span className="ml-auto shrink-0 rounded-full bg-butter px-2.5 py-1 text-[11px] font-extrabold text-ink ring-1 ring-butter-deep/50">
           {badge}
         </span>
       ) : null}
       {badge !== 'Artwork' ? (
         <span
-          className={`h-2.5 w-2.5 shrink-0 rounded-full ${badge ? '' : 'ml-auto'}`}
-          style={{ background: STATUS_DOT[status] ?? '#a09cc4' }}
-          title={status}
-        />
+          className={`flex shrink-0 items-center gap-1.5 rounded-full bg-white/60 px-2.5 py-1 text-[11px] font-extrabold text-ink ${badge ? '' : 'ml-auto'}`}
+          aria-label={`Status: ${STATUS_LABEL[status]}`}
+        >
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-2.5 rounded-full ring-1 ring-ink/20"
+            style={{ background: STATUS_DOT[status] ?? '#a09cc4' }}
+          />
+          {STATUS_LABEL[status]}
+        </span>
       ) : null}
     </div>
   )
@@ -102,7 +108,6 @@ export default function PostForm({
   blacklist,
   project,
   onSubmit,
-  onCancel,
   onChange,
   statusValue,
 }: {
@@ -142,6 +147,18 @@ export default function PostForm({
   // section so the card itself stays the focus. Open for brand-new posts
   // (type matters there), closed when editing an existing one.
   const [detailsOpen, setDetailsOpen] = useState<boolean>(!initial?.postId)
+  const typeRowRef = useRef<HTMLDivElement>(null)
+
+  // The type row scrolls horizontally and Quote sits off-screen: when
+  // details open (or the type changes), bring the active chip into
+  // view inside the row only, without scrolling the page.
+  useEffect(() => {
+    if (!detailsOpen) return
+    const row = typeRowRef.current
+    const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!row || !active) return
+    row.scrollTo({ left: Math.max(0, active.offsetLeft - 16), behavior: 'smooth' })
+  }, [detailsOpen, type])
 
   const snapshot = (): SavePostInput => ({
     postId: initial?.postId,
@@ -172,6 +189,7 @@ export default function PostForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (busy) return // single-flight: Enter key must not double-save
     onSubmit(snapshot())
   }
 
@@ -240,11 +258,18 @@ export default function PostForm({
 
   const counter = (
     <span
-      className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
-        overLimit ? 'bg-rose-soft text-rose-700' : 'bg-white/55 text-ink-soft'
+      className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${
+        overLimit ? 'bg-rose-soft text-rose-700' : 'bg-white/60 text-ink'
       }`}
+      aria-label={
+        type === 'article'
+          ? `${words.toLocaleString()} words`
+          : `${count.toLocaleString()} of ${limit.toLocaleString()} characters${overLimit ? ', over the limit' : ''}`
+      }
     >
-      {type === 'article' ? `${words} words` : `${count}/${limit}`}
+      {type === 'article'
+        ? `${words.toLocaleString()} words`
+        : `${count.toLocaleString()} / ${limit.toLocaleString()}`}
     </span>
   )
 
@@ -259,12 +284,19 @@ export default function PostForm({
       ) : null}
 
       {/* title */}
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder={type === 'article' ? 'Article title' : 'Post title (internal)'}
-        className="pg-title w-full bg-transparent text-[1.7rem] text-ink placeholder:text-ink-soft/60 focus:outline-none"
-      />
+      <div>
+        <label htmlFor="post-title" className="text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
+          {type === 'article' ? 'Article title' : 'Title (internal only)'}
+        </label>
+        <input
+          id="post-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          autoComplete="off"
+          placeholder={type === 'article' ? 'Article title' : 'Give this post a title'}
+          className="pg-title min-h-11 w-full bg-transparent text-[1.7rem] text-ink placeholder:text-ink-soft focus:outline-none"
+        />
+      </div>
 
       {/* ── post details: the rarely-touched fields, minimized into one
             collapsible section so the card stays front and center ── */}
@@ -273,7 +305,7 @@ export default function PostForm({
           type="button"
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen((v) => !v)}
-          className="flex w-full items-center gap-2 px-4 py-3 text-left transition active:scale-[0.99]"
+          className="flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left transition active:scale-[0.99]"
         >
           <span className="shrink-0 text-[13px] font-extrabold text-ink">Post details</span>
           <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink-soft">
@@ -299,54 +331,96 @@ export default function PostForm({
           <div className="space-y-4 px-4 pb-4">
             {/* ── type picker ── */}
             <div>
-              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              <p id="post-type-label" className="mb-1.5 px-1 text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
+                Post type
+              </p>
+              <div className="pg-scroll-fade -mx-1">
+                <div
+                  ref={typeRowRef}
+                  role="group"
+                  aria-labelledby="post-type-label"
+                  className="pg-scroll flex gap-1.5 overflow-x-auto scroll-px-4 px-1 pr-10 pb-1"
+                >
                 {POST_TYPES.map((t) => (
                   <button
                     key={t}
                     type="button"
                     aria-pressed={type === t}
                     onClick={() => switchType(t)}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold whitespace-nowrap transition active:scale-95 ${
+                    className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-extrabold whitespace-nowrap transition active:scale-95 ${
                       type === t
-                        ? 'bg-butter text-ink shadow-[0_6px_16px_rgba(242,193,78,0.45)]'
-                        : 'pg-glass text-ink-soft'
+                        ? 'bg-butter text-ink shadow-[0_6px_16px_rgba(242,193,78,0.45)] ring-1 ring-butter-deep/60'
+                        : 'pg-glass text-ink'
                     }`}
                   >
                     <span aria-hidden>{TYPE_ICON[t]}</span>
                     {POST_TYPE_LABEL[t]}
                   </button>
                 ))}
+                </div>
               </div>
-              <p className="mt-1.5 px-1 text-[11px] font-bold text-ink-soft">{POST_TYPE_HINT[type]}</p>
+              <p className="mt-1.5 px-1 text-xs font-bold text-ink-soft">{POST_TYPE_HINT[type]}</p>
             </div>
 
             {/* category + status */}
             <div className="flex gap-2">
-              <Select value={category} onChange={(e) => setCategory(e.target.value as PostCategory)} className="flex-1 py-2">
+              <label className="min-w-0 flex-1">
+                <span className="mb-1 block px-1 text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
+                  Category
+                </span>
+                <Select
+                  aria-label="Category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as PostCategory)}
+                  className="w-full py-2"
+                >
                 {(Object.keys(CATEGORY_LABELS) as PostCategory[]).map((c) => (
                   <option key={c} value={c}>
                     {CATEGORY_LABELS[c]}
                   </option>
                 ))}
-              </Select>
+                </Select>
+              </label>
               {/* Artworks are library items (Save / Download / Delete) — no
                   draft→approved→published flow, so no status field. */}
               {type !== 'artwork' ? (
-                <Select value={status} onChange={(e) => setStatus(e.target.value as PostStatus)} className="flex-1 py-2">
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s[0].toUpperCase() + s.slice(1)}
-                    </option>
-                  ))}
-                </Select>
+                <label className="min-w-0 flex-1">
+                  <span className="mb-1 flex items-center gap-1.5 px-1 text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
+                    Status
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 rounded-full ring-1 ring-ink/20"
+                      style={{ background: STATUS_DOT[status] ?? '#a09cc4' }}
+                    />
+                  </span>
+                  <Select
+                    aria-label="Status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as PostStatus)}
+                    className="w-full py-2"
+                  >
+                    {STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {STATUS_LABEL[s]}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
               ) : null}
             </div>
-            <Input
-              value={tagNames}
-              onChange={(e) => setTagNames(e.target.value)}
-              placeholder="Tags — comma separated (product, education…)"
-              className="py-2"
-            />
+            <label className="block">
+              <span className="mb-1 block px-1 text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">
+                Tags
+              </span>
+              <Input
+                aria-label="Tags, comma separated"
+                value={tagNames}
+                onChange={(e) => setTagNames(e.target.value)}
+                autoComplete="off"
+                placeholder="Comma separated (product, education…)"
+                className="py-2"
+              />
+            </label>
           </div>
         ) : null}
       </div>
@@ -361,11 +435,12 @@ export default function PostForm({
                 type="button"
                 aria-label={`Tweet ${i + 1}`}
                 onClick={() => setFocus(i)}
-                className="min-w-0 flex-1"
+                aria-current={i === focus ? 'true' : undefined}
+                className="min-h-11 min-w-0 flex-1 rounded-2xl px-1 py-1"
               >
                 <span
                   className={`block truncate text-center text-[10px] font-extrabold ${
-                    i === focus ? 'text-ink' : 'text-ink-soft/70'
+                    i === focus ? 'text-ink' : 'text-ink-soft'
                   }`}
                 >
                   Tweet {i + 1}
@@ -395,8 +470,9 @@ export default function PostForm({
             value={current}
             onChange={(e) => setAt(focus, e.target.value)}
             rows={10}
+            aria-label="Article body"
             placeholder="Write the article — no character limit."
-            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft/60 focus:outline-none"
+            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
           />
 
           {/* attached media — the article editor used to hide it entirely, so an
@@ -412,13 +488,13 @@ export default function PostForm({
             <button
               type="button"
               onClick={() => setAttachFor(focus)}
-              className="flex aspect-video w-full items-center justify-center rounded-[18px] border-2 border-dashed border-white/70 text-sm font-bold text-ink-soft transition hover:bg-white/40"
+              className="flex aspect-video w-full items-center justify-center rounded-[18px] min-h-11 border-2 border-dashed border-ink/25 text-sm font-bold text-ink transition hover:bg-white/40"
             >
               {mediaHere.length > 0 ? '+ Add another' : '🖼 Add image'}
             </button>
           </div>
 
-          <div className="mt-3 flex items-center gap-1.5 border-t border-white/50 pt-3">{counter}</div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
         </div>
       ) : type === 'quote' ? (
         <div className="pg-glass rounded-[26px] p-5">
@@ -427,12 +503,14 @@ export default function PostForm({
             value={current}
             onChange={(e) => setAt(focus, e.target.value)}
             rows={4}
+            aria-label="Quote text"
             placeholder="The quote…"
-            className="mt-3 w-full resize-none rounded-[18px] border border-white/70 bg-white/60 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft/60 focus:outline-none"
+            className="mt-3 w-full resize-none rounded-[18px] border border-white/70 bg-white/60 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
           />
           <Input
             value={source}
             onChange={(e) => setSource(e.target.value)}
+            aria-label="Quote source"
             placeholder="Who said it? e.g. Vitalik Buterin"
             className="mt-2 py-2"
           />
@@ -440,10 +518,11 @@ export default function PostForm({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             rows={3}
+            aria-label="Your take on the quote"
             placeholder="Your take (optional)"
-            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft/60 focus:outline-none"
+            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
           />
-          <div className="mt-3 flex items-center gap-1.5 border-t border-white/50 pt-3">{counter}</div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
         </div>
       ) : type === 'artwork' ? (
         <div className="pg-glass rounded-[26px] p-5">
@@ -460,7 +539,7 @@ export default function PostForm({
             <button
               type="button"
               onClick={() => setAttachFor(focus)}
-              className="flex aspect-video w-full items-center justify-center rounded-[18px] border-2 border-dashed border-white/70 text-sm font-bold text-ink-soft transition hover:bg-white/40"
+              className="flex aspect-video w-full items-center justify-center rounded-[18px] min-h-11 border-2 border-dashed border-ink/25 text-sm font-bold text-ink transition hover:bg-white/40"
             >
               {mediaHere.length > 0 ? '+ Add another' : '🎨 Add artwork'}
             </button>
@@ -469,10 +548,11 @@ export default function PostForm({
             value={current}
             onChange={(e) => setAt(focus, e.target.value)}
             rows={3}
+            aria-label="Artwork caption"
             placeholder="Caption (optional)…"
-            className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft/60 focus:outline-none"
+            className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
           />
-          <div className="mt-3 flex items-center gap-1.5 border-t border-white/50 pt-3">{counter}</div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
         </div>
       ) : (
         /* post + thread: the live X post card */
@@ -510,8 +590,9 @@ export default function PostForm({
               value={current}
               onChange={(e) => setAt(focus, e.target.value)}
               rows={Math.min(12, Math.max(3, Math.ceil(current.length / 32)))}
+              aria-label={isThread ? `Tweet ${focus + 1} text` : 'Post text'}
               placeholder={isThread ? `Tweet ${focus + 1} — what's the message?` : "What's the message?"}
-              className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft/60 focus:outline-none"
+              className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
             />
 
             {mediaHere.length > 0 ? (
@@ -526,11 +607,11 @@ export default function PostForm({
               </div>
             ) : null}
 
-            <div className="mt-3 flex items-center gap-1.5 border-t border-white/50 pt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">
               <button
                 type="button"
                 onClick={() => setAttachFor(focus)}
-                className="rounded-full bg-white/55 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap text-ink hover:bg-white/75"
+                className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95"
               >
                 📎 Attach
               </button>
@@ -540,7 +621,7 @@ export default function PostForm({
                     type="button"
                     onClick={() => move(-1)}
                     disabled={focus === 0}
-                    className="rounded-full bg-white/55 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap text-ink hover:bg-white/75 disabled:opacity-40"
+                    className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95 disabled:opacity-40"
                   >
                     ← Earlier
                   </button>
@@ -548,7 +629,7 @@ export default function PostForm({
                     type="button"
                     onClick={() => move(1)}
                     disabled={focus >= tweets.length - 1}
-                    className="rounded-full bg-white/55 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap text-ink hover:bg-white/75 disabled:opacity-40"
+                    className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95 disabled:opacity-40"
                   >
                     Later →
                   </button>
@@ -565,7 +646,7 @@ export default function PostForm({
           <button
             type="button"
             onClick={addTweet}
-            className="rounded-full border-2 border-dashed border-white/70 px-4 py-2 text-sm font-bold text-ink hover:bg-white/40"
+            className="inline-flex min-h-11 items-center rounded-full border-2 border-dashed border-ink/25 px-4 py-2 text-sm font-bold text-ink transition hover:bg-white/40 active:scale-95"
           >
             + Add tweet
           </button>
@@ -573,7 +654,7 @@ export default function PostForm({
             <button
               type="button"
               onClick={() => removeTweet(focus)}
-              className="rounded-full bg-rose-soft/60 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-soft"
+              className="inline-flex min-h-11 items-center rounded-full bg-rose-soft/60 px-4 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-soft active:scale-95"
             >
               Delete tweet {focus + 1}
             </button>
@@ -589,20 +670,10 @@ export default function PostForm({
         limit={limit}
       />
 
-      <div className="flex gap-3 pt-2">
-        <Button type="submit" disabled={busy} className="flex-1">
-          {busy
-            ? 'Saving…'
-            : type === 'artwork'
-              ? 'Save artwork'
-              : status === 'draft'
-                ? 'Save draft'
-                : 'Save post'}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
+      {/* No Save/Cancel row here: the editor's sticky dock owns Save
+          (always in thumb reach) and the header Back owns cancel.
+          A second scrolling Save duplicated the action and could be
+          tapped while a dock save was already in flight. */}
 
       {attachFor !== null ? (
         <AssetPickerDialog
@@ -650,7 +721,7 @@ function AttachedImage({ asset, onRemove }: { asset: Asset; onRemove: () => void
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${asset.filename}`}
-        className="pg-glass absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-ink"
+        className="pg-glass-strong absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-ink shadow transition active:scale-95"
       >
         ✕
       </button>
@@ -677,7 +748,7 @@ function XPreview({
   const inRange = count === 0 || (count >= guide.min && count <= guide.max)
   return (
     <div className="mx-auto w-full max-w-[420px] rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_12px_32px_rgba(70,60,130,0.14)]">
-      <p className="mb-3 text-[10px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
+      <p className="mb-3 text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
         X preview
       </p>
       <div className="flex items-center gap-2.5">
@@ -699,10 +770,10 @@ function XPreview({
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-200 pt-3 text-[11px] font-bold text-neutral-500">
         <span className={count > limit ? 'text-rose-600' : ''}>
-          {count.toLocaleString()} / {limit.toLocaleString()} premium
+          {count.toLocaleString()} / {limit.toLocaleString()} characters
         </span>
         <span aria-hidden>·</span>
-        <span className={inRange ? 'text-emerald-600' : 'text-amber-600'}>
+        <span className={inRange ? 'text-emerald-700' : 'text-amber-700'}>
           {CAPTION_PRESET_LABEL[preset]} target {guide.min}-{guide.max}
         </span>
       </div>
@@ -722,7 +793,7 @@ function PreviewMedia({ asset }: { asset: Asset }) {
           <img src={url.data} alt={asset.alt_text ?? asset.filename} className="h-full w-full object-cover" />
         )
       ) : (
-        <div className="flex h-full w-full items-center justify-center text-sm font-bold text-neutral-400">
+        <div className="flex h-full w-full items-center justify-center text-sm font-bold text-neutral-600">
           16:9 media
         </div>
       )}

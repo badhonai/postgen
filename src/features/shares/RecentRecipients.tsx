@@ -28,11 +28,11 @@ export default function RecentRecipients({
             <span
               key={email}
               className={cn(
-                'flex shrink-0 items-center gap-1 rounded-full py-1.5 pr-1.5 pl-3 text-xs font-bold transition',
-                active ? 'bg-ink text-white' : 'bg-white/55 text-ink hover:bg-white/80',
+                'flex min-h-11 shrink-0 items-center gap-1 rounded-full pr-1 pl-3 text-xs font-bold transition',
+                active ? 'bg-ink text-white' : 'bg-white/55 text-ink hover:bg-white/80 dark:bg-white/10 dark:hover:bg-white/15',
               )}
             >
-              <button type="button" onClick={() => onPick(email)} className="max-w-52 truncate">
+              <button type="button" onClick={() => onPick(email)} className="flex min-h-11 max-w-52 items-center truncate">
                 ✉️ {email}
               </button>
               <button
@@ -41,7 +41,7 @@ export default function RecentRecipients({
                 title="Forget this email"
                 onClick={() => setList(forgetRecipient(email))}
                 className={cn(
-                  'flex h-4.5 w-4.5 items-center justify-center rounded-full text-[10px]',
+                  'flex h-11 w-11 items-center justify-center rounded-full text-[11px]',
                   active ? 'bg-white/20 text-white' : 'bg-ink/8 text-ink-soft hover:text-ink',
                 )}
               >

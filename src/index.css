@@ -124,7 +124,7 @@ body {
   --font-display: 'Fredoka', ui-rounded, system-ui, sans-serif;
   --font-body: 'Nunito', ui-rounded, system-ui, sans-serif;
   --color-ink: #2f2b5e;
-  --color-ink-soft: #75709e;
+  --color-ink-soft: #55507d;
   --color-butter: var(--accent-butter);
   --color-butter-deep: var(--accent-butter-deep);
   --color-mint: #c3ead8;
@@ -171,13 +171,18 @@ body {
 }
 
 .pg-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
   border-radius: 9999px;
   padding: 0.42rem 0.95rem;
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--color-ink);
   background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(47, 43, 94, 0.16);
   white-space: nowrap;
   transition: transform 0.12s ease, background 0.15s ease;
 }
@@ -249,6 +254,86 @@ body {
   scrollbar-width: none;
 }
 
+/* ── Placeholders: AA everywhere ──────────────────────────────────
+   Many fields dim placeholders with /60-/70 alpha, which drops small
+   text well under 4.5:1 on the pastel shell. Pin placeholder colour
+   to the (AA-checked) ink-soft token at full opacity. */
+.pg-shell :is(input, textarea)::placeholder {
+  color: var(--color-ink-soft) !important;
+  opacity: 1;
+}
+
+/* Focused fields must not hide under the fixed tab bar / sticky
+   editor dock when the browser scrolls them into view. */
+html {
+  scroll-padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+}
+.pg-shell :is(input, textarea, select) {
+  scroll-margin-bottom: calc(8rem + env(safe-area-inset-bottom));
+}
+
+/* Bottom-nav clearance: any screen rendering the tab bar reserves
+   space below its content column so the fixed bar (64px + safe-area)
+   never covers the last card, whatever pb-* the page picked. The
+   editor has no tab bar (its own sticky dock + padding instead). */
+body:has(.pg-tabbar) .pg-shell > div.max-w-\[440px\]:first-child {
+  padding-bottom: calc(6.75rem + env(safe-area-inset-bottom));
+}
+
+/* Horizontal chip rows: hide the scrollbar, fade the clipped edge so
+   it is obvious the row scrolls (e.g. the Quote type chip). */
+.pg-scroll-fade {
+  position: relative;
+}
+.pg-scroll-fade::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2.25rem;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, rgba(244, 242, 251, 0.92));
+  border-radius: 0 9999px 9999px 0;
+}
+[data-theme='dark'] .pg-scroll-fade::after {
+  background: linear-gradient(to right, transparent, rgba(35, 32, 70, 0.92));
+}
+
+/* Skeleton shimmer (ui Skeleton): a moving sheen reads as "loading"
+   better than a flat pulse, and stays visible on pastel + dark. */
+.pg-skeleton {
+  background:
+    linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.35) 40%,
+      rgba(255, 255, 255, 0.75) 50%,
+      rgba(255, 255, 255, 0.35) 60%
+    ),
+    rgba(255, 255, 255, 0.45);
+  background-size: 200% 100%;
+  animation: pg-shimmer 1.4s ease-in-out infinite;
+}
+[data-theme='dark'] .pg-skeleton {
+  background:
+    linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.06) 40%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0.06) 60%
+    ),
+    rgba(255, 255, 255, 0.08);
+  background-size: 200% 100%;
+}
+@keyframes pg-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+
 /* ══════════════════════════════════════════════════════════════════
    Dark theme (data-theme='dark', toggled beside the profile icon).
    Deep indigo surfaces, light ink, accent preserved. The white/xx
@@ -258,7 +343,7 @@ body {
 [data-theme='dark'] {
   --shell-bottom: #121a30;
   --color-ink: #efedff;
-  --color-ink-soft: #aaa6cf;
+  --color-ink-soft: #b8b4dc;
   --color-mint: #17453a;
   --color-lilac: #2e2a55;
   --color-cream: #3a3320;
@@ -342,7 +427,7 @@ html[data-theme='dark'] {
   --rem-amber-bg: #fffbeb; --rem-amber-text: #b45309; --rem-amber-ring: #fde68a;
   --rem-rose-bg: #fff1f2; --rem-rose-text: #be123c; --rem-rose-ring: #fecdd3;
   --rem-green-bg: color-mix(in srgb, var(--accent) 10%, #ffffff);
-  --rem-green-text: var(--accent-deeper);
+  --rem-green-text: color-mix(in srgb, var(--accent-deeper) 72%, #17142f);
   --rem-green-ring: color-mix(in srgb, var(--accent) 32%, transparent);
   --rem-quiet-bg: #f8fafc;
   --rem-primary: #2f2b5e;
@@ -387,7 +472,7 @@ html[data-theme='dark'] {
 .pg-rem-count, .pg-rem-chip-count { background: var(--rem-count); color: var(--color-ink-soft); }
 .pg-rem-chip-count-active { background: var(--rem-surface); color: inherit; }
 .pg-rem-search { background: var(--rem-surface-soft); border: 1px solid var(--rem-border-soft); color: var(--color-ink); }
-.pg-rem-search::placeholder { color: var(--color-ink-soft); opacity: 0.65; }
+.pg-rem-search::placeholder { color: var(--color-ink-soft); opacity: 1; }
 .pg-rem-search:focus { border-color: var(--rem-border); box-shadow: none; }
 .pg-rem-search-icon { color: var(--color-ink-soft); }
 .pg-rem-btn-primary { background: var(--rem-primary); color: #ffffff; }

@@ -13,6 +13,7 @@ import {
   logManualPost,
   removeManualPost,
   saveCadences,
+  summarizeReminderStatuses,
   type ManualPostLog,
   type ProjectCadence,
 } from '../lib/cadence'
@@ -142,18 +143,24 @@ export default function HistoryPage() {
 
   const allPosts = postsQ.data ?? []
 
-  // Published posts (newest first)
+  // Published posts (newest first). No hard cap here: calendar and the
+  // per-project "latest post" must see every published post the query
+  // returned, or old projects look never-posted. The history list below
+  // pages its rendering instead.
   const publishedEntries = useMemo(() => {
     const list = allPosts.filter((p) => p.status === 'published')
     list.sort((a, b) => publishedAt(b).localeCompare(publishedAt(a)))
-    return list.slice(0, 100)
+    return list
   }, [allPosts])
+  const [historyShown, setHistoryShown] = useState(100)
 
-  // Ready / unposted posts grouped by project (drafts, approved posts)
+  // Ready-to-post drafts grouped by project. Ideas, archived, scheduled
+  // and artwork posts are not "ready", so they never inflate the count
+  // or become the Post draft target.
   const readyPostsByProject = useMemo(() => {
     const map = new Map<string, PostListItem[]>()
     for (const p of allPosts) {
-      if (p.status !== 'published') {
+      if ((p.status === 'draft' || p.status === 'approved') && p.post_type !== 'artwork') {
         map.set(p.project_id, [...(map.get(p.project_id) ?? []), p])
       }
     }
@@ -167,12 +174,12 @@ export default function HistoryPage() {
 
   const groupedHistory = useMemo(() => {
     const map = new Map<string, PostListItem[]>()
-    for (const e of publishedEntries) {
+    for (const e of publishedEntries.slice(0, historyShown)) {
       const s = sectionOf(publishedAt(e))
       map.set(s, [...(map.get(s) ?? []), e])
     }
     return SECTIONS.filter((s) => map.has(s)).map((s) => ({ name: s, items: map.get(s)! }))
-  }, [publishedEntries])
+  }, [publishedEntries, historyShown])
 
   const usedProjects = useMemo(() => new Set(publishedEntries.map((e) => e.project_id)).size, [publishedEntries])
 
@@ -233,7 +240,7 @@ export default function HistoryPage() {
 
   const updateCadence = (projectId: string, update: Partial<ProjectCadence>) => {
     setCadences((prev) => {
-      const current = prev[projectId] ?? { intervalDays: 2, targetDays: [1, 3, 5] }
+      const current = prev[projectId] ?? { intervalDays: 2 }
       const next = { ...prev, [projectId]: { ...current, ...update } }
       saveCadences(next)
       return next
@@ -262,16 +269,16 @@ export default function HistoryPage() {
     const now = Date.now()
 
     return (projectsQ.data ?? []).map((project) => {
-      const cadence = cadences[project.id] ?? { intervalDays: 2, targetDays: [1, 3, 5] }
+      const cadence = cadences[project.id] ?? { intervalDays: 2 }
       const latestInfo = latestPostByProject.get(project.id)
       const lastIso = latestInfo?.iso ?? null
       const readyPosts = readyPostsByProject.get(project.id) ?? []
 
-      const { status, statusLabel, daysElapsed } = computeCadenceStatus(
+      const { status, statusLabel, daysElapsed, nextDueInDays, lateDays } = computeCadenceStatus(
         lastIso,
         cadence.intervalDays,
         now,
-        { enabled: cadence.enabled, snoozeUntil: cadence.snoozeUntil },
+        { enabled: cadence.enabled, snoozeUntil: cadence.snoozeUntil, targetDays: cadence.targetDays },
       )
 
       return {
@@ -282,28 +289,44 @@ export default function HistoryPage() {
         status,
         statusLabel,
         readyPosts,
+        nextDueInDays,
+        lateDays,
       }
     })
   }, [projectsQ.data, cadences, latestPostByProject, readyPostsByProject])
 
-  const reminderCounts = useMemo(() => {
-    let due = 0
-    let onTrack = 0
-    let overdue = 0
-    let off = 0
-    let snoozed = 0
-    let none = 0
-    for (const ps of projectStatuses) {
-      if (ps.status === 'due') due++
-      else if (ps.status === 'overdue') overdue++
-      else if (ps.status === 'on_track') onTrack++
-      else if (ps.status === 'off') off++
-      else if (ps.status === 'snoozed') snoozed++
-      else if (ps.status === 'none') none++
-    }
-    return { due, onTrack, overdue, off, snoozed, none, needs: due + overdue + none, total: projectStatuses.length }
-  }, [projectStatuses])
+  const reminderCounts = useMemo(
+    () => summarizeReminderStatuses(projectStatuses.map((ps) => ps.status)),
+    [projectStatuses],
+  )
+  const plannerLoading = postsQ.isPending || projectsQ.isPending
+  const plannerError = postsQ.error ?? projectsQ.error
 
+  // Undo toast for reminder toggles/snoozes: the card can move into a
+  // collapsed section the moment you tap, so offer a way back.
+  const [undoToast, setUndoToast] = useState<{ message: string; restore: () => void } | null>(null)
+  useEffect(() => {
+    if (!undoToast) return
+    const t = window.setTimeout(() => setUndoToast(null), 6000)
+    return () => window.clearTimeout(t)
+  }, [undoToast])
+  const updateCadenceWithUndo = (projectId: string, projectName: string, message: string, update: Partial<ProjectCadence>) => {
+    const previous = cadences[projectId]
+    updateCadence(projectId, update)
+    setUndoToast({
+      message: `${projectName}: ${message}`,
+      restore: () => {
+        setCadences((prev) => {
+          const next = { ...prev }
+          if (previous) next[projectId] = previous
+          else delete next[projectId]
+          saveCadences(next)
+          return next
+        })
+        setUndoToast(null)
+      },
+    })
+  }
 
   // Reminders redesign: due first, everything else tucked away
   type ReminderFilter = 'needs' | 'all' | 'due' | 'overdue' | 'on_track' | 'off' | 'snoozed' | 'quiet'
@@ -319,14 +342,10 @@ export default function HistoryPage() {
     return [...projectStatuses].sort((a, b) => {
       const r = rank(a.status) - rank(b.status)
       if (r !== 0) return r
-      if (a.status === 'overdue') {
-        const lateA = (a.daysSince ?? 0) - a.cadence.intervalDays
-        const lateB = (b.daysSince ?? 0) - b.cadence.intervalDays
-        if (lateB !== lateA) return lateB - lateA
-      }
+      if (a.status === 'overdue' && b.lateDays !== a.lateDays) return b.lateDays - a.lateDays
       if (a.status === 'on_track') {
-        const nextA = a.cadence.intervalDays - (a.daysSince ?? 0)
-        const nextB = b.cadence.intervalDays - (b.daysSince ?? 0)
+        const nextA = a.nextDueInDays ?? Number.MAX_SAFE_INTEGER
+        const nextB = b.nextDueInDays ?? Number.MAX_SAFE_INTEGER
         if (nextA !== nextB) return nextA - nextB
       }
       return a.project.name.localeCompare(b.project.name)
@@ -359,7 +378,7 @@ export default function HistoryPage() {
 
   return (
     <div className="pg-shell">
-      <div className={cn('mx-auto pb-24', activeTab === 'reminders' ? 'max-w-[1060px] px-3 pt-3 sm:px-4' : 'max-w-[440px] px-5 pt-8 pb-28')}>
+      <div className="mx-auto max-w-[1060px] px-3 pt-3 pb-36 sm:px-4">
         {/* ── Top Header ── */}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -367,7 +386,7 @@ export default function HistoryPage() {
               type="button"
               aria-label="Back to projects"
               onClick={() => navigate('/dashboard')}
-              className="pg-glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+              className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 18l-6-6 6-6" />
@@ -383,14 +402,14 @@ export default function HistoryPage() {
         </header>
 
         {/* ── 3 Main Segmented Tabs ── */}
-        <div className={cn('flex gap-1 rounded-full p-1', activeTab === 'reminders' ? 'pg-reminders pg-rem-tabs mt-3 max-w-[440px]' : 'pg-glass mt-5 shadow-sm')} role="tablist">
+        <div className="pg-glass mt-3 flex max-w-[520px] gap-1 rounded-full p-1 shadow-sm" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'calendar'}
             onClick={() => setActiveTab('calendar')}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
+              'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition active:scale-95',
               activeTab === 'calendar' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -409,7 +428,7 @@ export default function HistoryPage() {
             aria-selected={activeTab === 'reminders'}
             onClick={() => setActiveTab('reminders')}
             className={cn(
-              'relative flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
+              'relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition active:scale-95',
               activeTab === 'reminders' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -418,7 +437,7 @@ export default function HistoryPage() {
               <polyline points="12 6 12 12 16 14" />
             </svg>
             Reminders
-            {reminderCounts.due + reminderCounts.overdue > 0 ? (
+            {!plannerLoading && reminderCounts.needs > 0 ? (
               <span className="flex h-2 w-2 rounded-full bg-amber-500" />
             ) : null}
           </button>
@@ -429,7 +448,7 @@ export default function HistoryPage() {
             aria-selected={activeTab === 'history'}
             onClick={() => setActiveTab('history')}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-extrabold transition active:scale-95',
+              'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-extrabold transition active:scale-95',
               activeTab === 'history' ? 'bg-ink text-white shadow' : 'text-ink-soft hover:text-ink',
             )}
           >
@@ -446,14 +465,15 @@ export default function HistoryPage() {
             TAB 1: CALENDAR VIEW
             ═══════════════════════════════════════════════════════════════ */}
         {activeTab === 'calendar' ? (
-          <div className="mt-5 space-y-4">
+          <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-4">
             {/* Month switcher */}
             <div className="pg-glass flex items-center justify-between rounded-[22px] px-4 py-3">
               <button
                 type="button"
                 aria-label="Previous month"
                 onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() - 1, 1))}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-white/40 active:scale-90"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-white/40 active:scale-90 dark:hover:bg-white/10"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M15 18l-6-6 6-6" />
@@ -471,7 +491,7 @@ export default function HistoryPage() {
                 type="button"
                 aria-label="Next month"
                 onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + 1, 1))}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-white/40 active:scale-90"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-white/40 active:scale-90 dark:hover:bg-white/10"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 18l6-6-6-6" />
@@ -480,7 +500,7 @@ export default function HistoryPage() {
             </div>
 
             {/* Calendar Grid */}
-            <div className="pg-glass rounded-[26px] p-3.5">
+            <div className="pg-glass rounded-[26px] p-2 sm:p-3.5">
               <div className="grid grid-cols-7 gap-1 text-center">
                 {WEEKDAYS.map((w, idx) => (
                   <span key={w} className="py-1 text-[11px] font-extrabold tracking-wider text-ink-soft uppercase">
@@ -489,10 +509,10 @@ export default function HistoryPage() {
                 ))}
               </div>
 
-              <div className="mt-1.5 grid grid-cols-7 gap-1">
+              <div className="mt-1.5 grid grid-cols-7 gap-0.5 sm:gap-1">
                 {calendarGrid.map((cell, idx) => {
                   if (!cell.day || !cell.dateKey) {
-                    return <div key={`empty-${idx}`} className="h-13.5" />
+                    return <div key={`empty-${idx}`} className="min-h-14" />
                   }
                   const postList = postsByDateKey.get(cell.dateKey) ?? []
                   const manualList = manualByDateKey.get(cell.dateKey) ?? []
@@ -507,13 +527,15 @@ export default function HistoryPage() {
                       key={cell.dateKey}
                       type="button"
                       onClick={() => setSelectedDateKey(cell.dateKey!)}
+                      aria-label={`${cell.dateKey}${cell.isToday ? ' (today)' : ''}, ${postList.length + manualList.length} post${postList.length + manualList.length === 1 ? '' : 's'}`}
+                      aria-pressed={isSelected}
                       className={cn(
-                        'relative flex h-13.5 flex-col items-center justify-between rounded-[14px] px-0.5 py-1.5 transition active:scale-95',
+                        'relative flex min-h-14 min-w-0 flex-col items-center justify-between rounded-[14px] px-0.5 py-1.5 transition active:scale-95',
                         isSelected
                           ? 'bg-ink text-white shadow'
                           : cell.isToday
                             ? 'bg-lilac/70 text-ink ring-1.5 ring-ink/30'
-                            : 'text-ink hover:bg-white/40',
+                            : 'text-ink hover:bg-white/40 dark:hover:bg-white/10',
                       )}
                     >
                       <span className="text-[12px] font-extrabold leading-none">{cell.day}</span>
@@ -551,6 +573,7 @@ export default function HistoryPage() {
               </div>
             </div>
 
+            </div>
             {/* Selected Date Posts & Manual External Logs */}
             <div className="pg-glass rounded-[24px] p-4">
               <div className="flex items-center justify-between">
@@ -570,8 +593,24 @@ export default function HistoryPage() {
                 </span>
               </div>
 
-              {selectedDayPosts.length === 0 && selectedDayManuals.length === 0 ? (
-                <div className="mt-4 rounded-[18px] bg-white/40 p-4 text-center">
+              {plannerLoading ? (
+                <div className="mt-4 space-y-2" aria-label="Loading posts">
+                  <Skeleton className="h-14 w-full rounded-[18px]" />
+                  <Skeleton className="h-14 w-full rounded-[18px]" />
+                </div>
+              ) : plannerError ? (
+                <div className="mt-4">
+                  <ErrorBox message="Could not load your posts, so this day may be incomplete." />
+                  <button
+                    type="button"
+                    onClick={() => { void postsQ.refetch(); void projectsQ.refetch() }}
+                    className="mt-2 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white active:scale-95"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : selectedDayPosts.length === 0 && selectedDayManuals.length === 0 ? (
+                <div className="mt-4 rounded-[18px] bg-white/40 p-4 text-center dark:bg-white/5">
                   <p className="text-xs font-semibold text-ink-soft">
                     No posts published on this day.
                   </p>
@@ -585,7 +624,7 @@ export default function HistoryPage() {
                       <Link
                         key={post.id}
                         to={`/posts/${post.id}`}
-                        className="flex items-center gap-3 rounded-[18px] bg-white/60 p-2.5 transition active:scale-[0.99]"
+                        className="flex items-center gap-3 rounded-[18px] bg-white/60 p-2.5 transition dark:bg-white/10 active:scale-[0.99]"
                       >
                         <ProjectLogo r2Key={project?.logo?.r2_key} name={project?.name ?? 'Project'} />
                         <div className="min-w-0 flex-1">
@@ -610,14 +649,14 @@ export default function HistoryPage() {
                           <p className="line-clamp-1 text-xs font-bold text-ink">
                             {man.note || 'External post on X'}
                           </p>
-                          <p className="text-[10px] font-bold text-emerald-800">
+                          <p className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
                             {project?.name ?? 'Project'} · Logged manually
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => removeManualPost(man.id)}
-                          className="rounded-full bg-rose-500/10 px-2.5 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-500/20 active:scale-95"
+                          className="min-h-11 shrink-0 rounded-full bg-rose-500/10 px-3 text-[11px] font-extrabold text-rose-700 hover:bg-rose-500/20 active:scale-95 dark:text-rose-300"
                         >
                           Remove
                         </button>
@@ -636,7 +675,7 @@ export default function HistoryPage() {
                   <select
                     value={calendarLogProject}
                     onChange={(e) => setCalendarLogProject(e.target.value)}
-                    className="min-w-0 flex-1 rounded-[14px] bg-white/70 px-3 py-2 text-xs font-bold text-ink outline-none ring-1 ring-black/5"
+                    className="min-h-11 min-w-0 flex-1 rounded-[14px] bg-white/70 px-3 text-xs font-bold text-ink outline-none ring-1 ring-black/5 dark:bg-white/10 dark:ring-white/15"
                   >
                     <option value="">Select project to log post…</option>
                     {(projectsQ.data ?? []).map((p) => (
@@ -654,11 +693,15 @@ export default function HistoryPage() {
                         setCalendarLogProject('')
                       }
                     }}
-                    className="shrink-0 rounded-[14px] bg-ink px-3 py-2 text-xs font-extrabold text-white transition disabled:opacity-40 active:scale-95"
+                    title={calendarLogProject ? undefined : 'Pick a project first'}
+                    className="min-h-11 shrink-0 rounded-[14px] bg-ink px-3 text-xs font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-40 active:scale-95"
                   >
                     + Log post
                   </button>
                 </div>
+                {!calendarLogProject ? (
+                  <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">Pick a project first, then tap Log post.</p>
+                ) : null}
               </div>
             </div>
           </div>
@@ -673,10 +716,10 @@ export default function HistoryPage() {
             <div className="sticky top-2 z-20 pg-rem-sticky rounded-[20px] p-2.5">
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { key: 'needs' as ReminderFilter, label: 'Due now', value: reminderCounts.due + reminderCounts.overdue, tone: 'pg-rem-tone-amber', dot: 'bg-amber-400' },
+                  { key: 'needs' as ReminderFilter, label: 'Needs post', value: reminderCounts.needs, tone: 'pg-rem-tone-amber', dot: 'bg-amber-400' },
                   { key: 'overdue' as ReminderFilter, label: 'Overdue', value: reminderCounts.overdue, tone: 'pg-rem-tone-rose', dot: 'bg-rose-400' },
                   { key: 'on_track' as ReminderFilter, label: 'On track', value: reminderCounts.onTrack, tone: 'pg-rem-tone-green', dot: 'bg-emerald-400' },
-                  { key: 'quiet' as ReminderFilter, label: 'Off', value: reminderCounts.off + reminderCounts.snoozed, tone: 'pg-rem-tone-quiet', dot: 'bg-sky-300' },
+                  { key: 'quiet' as ReminderFilter, label: 'Quiet', value: reminderCounts.quiet, tone: 'pg-rem-tone-quiet', dot: 'bg-sky-300' },
                 ].map((tile) => (
                   <button
                     key={tile.key}
@@ -684,13 +727,13 @@ export default function HistoryPage() {
                     onClick={() => setReminderFilter(tile.key)}
                     aria-pressed={reminderFilter === tile.key}
                     className={cn(
-                      'flex min-w-0 items-center justify-center gap-1 rounded-[18px] px-0.5 py-2 text-center transition active:scale-95 sm:gap-1.5 sm:px-1',
+                      'flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-[18px] px-0.5 py-2 text-center transition active:scale-95 sm:gap-1.5 sm:px-1',
                       tile.tone,
                       reminderFilter === tile.key ? 'pg-rem-tile-active' : '',
                     )}
                   >
                     <span className={cn('hidden h-1.5 w-1.5 shrink-0 rounded-full min-[430px]:block', tile.dot)} />
-                    <span className="shrink-0 pg-rem-count rounded-full px-1.5 py-0.5 text-[14px] leading-none font-extrabold tracking-tight sm:text-[15px]">{tile.value}</span>
+                    <span className="shrink-0 pg-rem-count rounded-full px-1.5 py-0.5 text-[14px] leading-none font-extrabold tracking-tight sm:text-[15px]">{plannerLoading ? '…' : tile.value}</span>
                     <span className="truncate text-[8.5px] font-extrabold tracking-[0.03em] whitespace-nowrap uppercase opacity-80 sm:text-[9px] sm:tracking-[0.08em]">{tile.label}</span>
                   </button>
                 ))}
@@ -713,14 +756,14 @@ export default function HistoryPage() {
                     onClick={() => setReminderFilter(chip.key)}
                     aria-pressed={reminderFilter === chip.key}
                     className={cn(
-                      'flex h-[30px] shrink-0 items-center gap-1.5 rounded-full pr-1.5 pl-2.5 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95',
+                      'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full pr-2 pl-3 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95',
                       reminderFilter === chip.key ? chip.active : 'pg-rem-chip',
                     )}
                   >
                     <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', chip.dot)} />
                     {chip.label}
                     <span className={cn('rounded-full px-1.5 py-px text-[9.5px] leading-tight font-extrabold', reminderFilter === chip.key ? 'pg-rem-chip-count-active' : 'pg-rem-chip-count')}>
-                      {chip.count}
+                      {plannerLoading ? '…' : chip.count}
                     </span>
                   </button>
                 ))}
@@ -737,19 +780,50 @@ export default function HistoryPage() {
                   onChange={(e) => setReminderSearch(e.target.value)}
                   placeholder="Search"
                   aria-label="Search projects"
-                  className="pg-rem-search h-[30px] w-full rounded-full pr-2.5 pl-8.5 text-xs font-bold outline-none"
+                  className="pg-rem-search min-h-11 w-full rounded-full pr-9 pl-8.5 text-xs font-bold outline-none"
                 />
+                {reminderSearch ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setReminderSearch('')}
+                    className="absolute top-1/2 right-0 flex h-11 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft transition hover:text-ink active:scale-95"
+                  >
+                    ✕
+                  </button>
+                ) : null}
               </div>
               </div>
             </div>
 
-            {(() => {
+            {plannerLoading ? (
+              <div className="space-y-2" aria-label="Loading reminders">
+                <Skeleton className="h-[86px] w-full rounded-[20px]" />
+                <Skeleton className="h-[86px] w-full rounded-[20px]" />
+                <Skeleton className="h-[86px] w-full rounded-[20px]" />
+                <p className="px-1 text-xs font-semibold text-ink-soft">Loading your projects and posts…</p>
+              </div>
+            ) : plannerError ? (
+              <div className="pg-rem-empty rounded-[20px] p-5 text-center">
+                <p className="pg-title text-base text-ink">Could not load reminders</p>
+                <p className="mx-auto mt-1 max-w-[300px] text-xs font-semibold text-ink-soft">
+                  Your due list may be incomplete, so nothing is marked all clear.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { void postsQ.refetch(); void projectsQ.refetch() }}
+                  className="mt-3 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white active:scale-95"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (() => {
               const renderRow = (ps: (typeof sortedStatuses)[number]) => {
                 const { project, cadence, status, readyPosts, latestInfo } = ps
                 const remindersOn = isCadenceEnabled(cadence)
                 const expanded = expandedProject === project.id
-                const late = (ps.daysSince ?? 0) - cadence.intervalDays
-                const nextIn = cadence.intervalDays - (ps.daysSince ?? 0)
+                const late = ps.lateDays
+                const nextIn = ps.nextDueInDays ?? 0
                 const snoozeDate = cadence.snoozeUntil
                   ? new Date(cadence.snoozeUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
                   : null
@@ -791,7 +865,7 @@ export default function HistoryPage() {
                           {project.x_username ? <span className="font-bold text-ink-soft"> · @{project.x_username}</span> : null}
                         </p>
                         <p className="mt-0.5 truncate text-[10.5px] leading-tight font-semibold text-ink-soft/90">
-                          {lastText} · {readyPosts.length} ready · every {cadence.intervalDays}d{status === 'on_track' ? ` · ${nextText}` : ''}
+                          {lastText} · {readyPosts.length} ready · {(cadence.targetDays ?? []).length > 0 ? 'target days' : `every ${cadence.intervalDays}d`}{status === 'on_track' ? ` · ${nextText}` : ''}
                         </p>
                       </div>
                       <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold whitespace-nowrap', pill.tone)}>
@@ -801,20 +875,20 @@ export default function HistoryPage() {
                     </div>
                     <div className="mt-2 flex items-center gap-1.5 pl-[46px]">
                       {readyPosts.length > 0 ? (
-                        <Link to={`/posts/${readyPosts[0].id}`} className="pg-rem-btn-primary rounded-full px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-110 active:scale-95">
+                        <Link to={`/posts/${readyPosts[0].id}`} className="pg-rem-btn-primary inline-flex min-h-11 items-center rounded-full px-3.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-110 active:scale-95">
                           Post draft
                         </Link>
                       ) : (
-                        <Link to={`/projects/${project.id}`} className="pg-rem-btn-primary rounded-full px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-110 active:scale-95">
+                        <Link to={`/projects/${project.id}`} className="pg-rem-btn-primary inline-flex min-h-11 items-center rounded-full px-3.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-110 active:scale-95">
                           Open
                         </Link>
                       )}
                       {(status === 'due' || status === 'overdue' || status === 'none') && !isLoggedToday ? (
-                        <button type="button" onClick={() => logManualPost(project.id, todayKey)} className="pg-rem-btn-green rounded-full px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-[1.02] active:scale-95">
+                        <button type="button" onClick={() => logManualPost(project.id, todayKey)} className="pg-rem-btn-green inline-flex min-h-11 items-center rounded-full px-3.5 text-[11px] font-extrabold whitespace-nowrap transition hover:brightness-[1.02] active:scale-95">
                           Mark posted
                         </button>
                       ) : readyPosts.length > 0 ? (
-                        <Link to={`/projects/${project.id}`} className="pg-rem-btn-soft rounded-full px-3.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95">
+                        <Link to={`/projects/${project.id}`} className="pg-rem-btn-soft inline-flex min-h-11 items-center rounded-full px-3.5 text-[11px] font-extrabold whitespace-nowrap transition active:scale-95">
                           Open
                         </Link>
                       ) : null}
@@ -823,7 +897,7 @@ export default function HistoryPage() {
                         aria-expanded={expanded}
                         aria-label={`Reminder settings for ${project.name}`}
                         onClick={() => setExpandedProject(expanded ? null : project.id)}
-                        className={cn('ml-auto flex h-7 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95', expanded ? 'bg-ink text-white' : 'pg-rem-option')}
+                        className={cn('ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95', expanded ? 'bg-ink text-white' : 'pg-rem-option')}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={cn('transition-transform', expanded && 'rotate-180')}>
                           <path d="m6 9 6 6 6-6" />
@@ -845,14 +919,19 @@ export default function HistoryPage() {
                             aria-checked={remindersOn}
                             aria-label={`Reminders for ${project.name}`}
                             onClick={() =>
-                              updateCadence(project.id, {
-                                enabled: !remindersOn,
-                                snoozeUntil: remindersOn ? cadence.snoozeUntil : null,
-                              })
+                              updateCadenceWithUndo(
+                                project.id,
+                                project.name,
+                                remindersOn ? 'reminders off' : 'reminders on',
+                                {
+                                  enabled: !remindersOn,
+                                  snoozeUntil: remindersOn ? cadence.snoozeUntil : null,
+                                },
+                              )
                             }
-                            className={cn('relative h-8 w-14 shrink-0 rounded-full transition active:scale-95', remindersOn ? 'bg-ink' : 'bg-ink-soft/30')}
+                            className={cn('relative h-11 w-16 shrink-0 rounded-full transition active:scale-95', remindersOn ? 'bg-ink' : 'bg-ink-soft/30')}
                           >
-                            <span className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all', remindersOn ? 'left-7' : 'left-1')} />
+                            <span className={cn('absolute top-1.5 h-8 w-8 rounded-full bg-white shadow transition-all', remindersOn ? 'left-[26px]' : 'left-1.5')} />
                             <span className={cn('absolute inset-y-0 flex items-center text-[9px] font-extrabold', remindersOn ? 'left-2 text-white' : 'right-1.5 text-ink-soft')}>
                               {remindersOn ? 'ON' : 'OFF'}
                             </span>
@@ -861,6 +940,11 @@ export default function HistoryPage() {
 
                         <div>
                           <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Post every</p>
+                          {!remindersOn ? (
+                            <p className="mt-1 text-[11px] font-semibold text-ink-soft">Turn reminders on to change the schedule.</p>
+                          ) : (cadence.targetDays ?? []).length > 0 ? (
+                            <p className="mt-1 text-[11px] font-semibold text-ink-soft">Target days below are in charge right now. Clear them to use this interval.</p>
+                          ) : null}
                           <div className="mt-1.5 flex gap-1.5">
                             {[1, 2, 3, 5, 7].map((days) => (
                               <button
@@ -869,7 +953,7 @@ export default function HistoryPage() {
                                 disabled={!remindersOn}
                                 onClick={() => updateCadence(project.id, { intervalDays: days })}
                                 className={cn(
-                                  'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
+                                  'min-h-11 flex-1 rounded-xl text-xs font-extrabold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35',
                                   cadence.intervalDays === days ? 'bg-ink text-white shadow-sm' : 'pg-rem-option',
                                 )}
                               >
@@ -880,10 +964,27 @@ export default function HistoryPage() {
                         </div>
 
                         <div>
-                          <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Target days</p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[10px] font-extrabold tracking-wider text-ink-soft uppercase">Target days (optional)</p>
+                            {(cadence.targetDays ?? []).length > 0 ? (
+                              <button
+                                type="button"
+                                disabled={!remindersOn}
+                                onClick={() => updateCadence(project.id, { targetDays: [] })}
+                                className="min-h-11 px-2 text-[11px] font-extrabold text-ink-soft underline underline-offset-2 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+                              >
+                                Clear
+                              </button>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-semibold text-ink-soft">
+                            {(cadence.targetDays ?? []).length > 0
+                              ? 'Due on these weekdays (UTC) instead of the interval.'
+                              : 'Pick weekdays to be due on those days instead of every few days.'}
+                          </p>
                           <div className="mt-1.5 flex gap-1.5">
                             {DAY_LABELS.map((label, dayIdx) => {
-                              const active = (cadence.targetDays ?? [1, 3, 5]).includes(dayIdx)
+                              const active = (cadence.targetDays ?? []).includes(dayIdx)
                               return (
                                 <button
                                   key={dayIdx}
@@ -892,12 +993,12 @@ export default function HistoryPage() {
                                   aria-label={WEEKDAYS[dayIdx]}
                                   aria-pressed={active}
                                   onClick={() => {
-                                    const current = cadence.targetDays ?? [1, 3, 5]
+                                    const current = cadence.targetDays ?? []
                                     const next = active ? current.filter((d) => d !== dayIdx) : [...current, dayIdx].sort()
                                     updateCadence(project.id, { targetDays: next })
                                   }}
                                   className={cn(
-                                    'flex-1 rounded-xl py-1.5 text-xs font-extrabold transition active:scale-95 disabled:pointer-events-none disabled:opacity-35',
+                                    'min-h-11 flex-1 rounded-xl text-xs font-extrabold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35',
                                     active ? 'bg-ink text-white shadow-sm' : 'pg-rem-option',
                                   )}
                                 >
@@ -912,8 +1013,8 @@ export default function HistoryPage() {
                           status === 'snoozed' ? (
                             <button
                               type="button"
-                              onClick={() => updateCadence(project.id, { snoozeUntil: null })}
-                              className="w-full rounded-[12px] bg-ink py-2 text-center text-xs font-extrabold text-white transition active:scale-95"
+                              onClick={() => updateCadenceWithUndo(project.id, project.name, 'snooze ended', { snoozeUntil: null })}
+                              className="min-h-11 w-full rounded-[12px] bg-ink text-center text-xs font-extrabold text-white transition active:scale-95"
                             >
                               End snooze now
                             </button>
@@ -921,15 +1022,15 @@ export default function HistoryPage() {
                             <div className="flex gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 86400000).toISOString() })}
-                                className="pg-rem-option flex-1 rounded-full py-2 text-center text-xs font-extrabold transition active:scale-95"
+                                onClick={() => updateCadenceWithUndo(project.id, project.name, 'snoozed 1 day', { snoozeUntil: new Date(Date.now() + 86400000).toISOString() })}
+                                className="pg-rem-option min-h-11 flex-1 rounded-full text-center text-xs font-extrabold transition active:scale-95"
                               >
                                 Snooze 1 day
                               </button>
                               <button
                                 type="button"
-                                onClick={() => updateCadence(project.id, { snoozeUntil: new Date(Date.now() + 7 * 86400000).toISOString() })}
-                                className="pg-rem-option flex-1 rounded-full py-2 text-center text-xs font-extrabold transition active:scale-95"
+                                onClick={() => updateCadenceWithUndo(project.id, project.name, 'snoozed 1 week', { snoozeUntil: new Date(Date.now() + 7 * 86400000).toISOString() })}
+                                className="pg-rem-option min-h-11 flex-1 rounded-full text-center text-xs font-extrabold transition active:scale-95"
                               >
                                 Snooze 1 week
                               </button>
@@ -941,7 +1042,7 @@ export default function HistoryPage() {
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-extrabold tracking-wide text-ink-soft uppercase">Posted outside PostGen?</span>
                             {latestInfo?.isManual && latestInfo.manualId ? (
-                              <button type="button" onClick={() => removeManualPost(latestInfo.manualId!)} className="pg-rem-text-rose text-[10px] font-extrabold hover:underline">
+                              <button type="button" onClick={() => removeManualPost(latestInfo.manualId!)} className="pg-rem-text-rose inline-flex min-h-11 items-center px-2 text-[11px] font-extrabold hover:underline">
                                 Undo log
                               </button>
                             ) : null}
@@ -955,14 +1056,14 @@ export default function HistoryPage() {
                               <button
                                 type="button"
                                 onClick={() => logManualPost(project.id, todayKey)}
-                                className="pg-rem-soft-green flex-1 rounded-full py-1.5 text-center text-xs font-extrabold transition active:scale-95"
+                                className="pg-rem-soft-green min-h-11 flex-1 rounded-full text-center text-xs font-extrabold transition active:scale-95"
                               >
                                 Mark posted today
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setCustomDateOpen(customDateOpen === project.id ? null : project.id)}
-                                className="pg-rem-btn-soft rounded-full px-3 py-1.5 text-xs font-extrabold transition active:scale-95"
+                                className="pg-rem-btn-soft min-h-11 rounded-full px-3 text-xs font-extrabold transition active:scale-95"
                               >
                                 {customDateOpen === project.id ? 'Cancel' : 'Other date'}
                               </button>
@@ -975,15 +1076,17 @@ export default function HistoryPage() {
                                 max={todayKey}
                                 value={customDateValue}
                                 onChange={(e) => setCustomDateValue(e.target.value)}
-                                className="pg-rem-input min-w-0 flex-1 rounded-[10px] px-2 py-1 text-xs font-bold outline-none"
+                                className="pg-rem-input min-h-11 min-w-0 flex-1 rounded-[10px] px-2 text-xs font-bold outline-none"
                               />
                               <button
                                 type="button"
+                                disabled={!customDateValue || customDateValue > todayKey}
+                                title={!customDateValue || customDateValue > todayKey ? 'Pick a date up to today' : undefined}
                                 onClick={() => {
                                   logManualPost(project.id, customDateValue)
                                   setCustomDateOpen(null)
                                 }}
-                                className="rounded-[10px] bg-ink px-3 py-1 text-xs font-extrabold text-white active:scale-95"
+                                className="min-h-11 rounded-[10px] bg-ink px-3 text-xs font-extrabold text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 Confirm
                               </button>
@@ -1021,7 +1124,7 @@ export default function HistoryPage() {
                   type="button"
                   onClick={onToggle}
                   aria-expanded={open}
-                  className="pg-rem-section flex w-full items-center justify-between rounded-[16px] px-3.5 py-2 text-left transition active:scale-[0.99]"
+                  className="pg-rem-section flex min-h-11 w-full items-center justify-between rounded-[16px] px-3.5 py-2 text-left transition active:scale-[0.99]"
                 >
                   <span className="text-[11px] font-extrabold tracking-wider text-ink-soft uppercase">
                     {title} · {count}
@@ -1037,7 +1140,7 @@ export default function HistoryPage() {
                   <div className="pg-rem-empty rounded-[20px] p-5 text-center">
                     <p className="pg-title text-base text-ink">No project found</p>
                     <p className="mt-1 text-xs font-semibold text-ink-soft">Try another name or handle.</p>
-                    <button type="button" onClick={() => setReminderSearch('')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
+                    <button type="button" onClick={() => setReminderSearch('')} className="mt-3 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white active:scale-95">
                       Clear search
                     </button>
                   </div>
@@ -1063,7 +1166,7 @@ export default function HistoryPage() {
                         </div>
                         <p className="pg-title mt-2 text-base text-ink">All clear</p>
                         <p className="mx-auto mt-1 max-w-[250px] text-xs font-semibold text-ink-soft">
-                          Nothing is due right now. Every project is on track, off, or snoozed.
+                          Nothing needs a post right now. {reminderCounts.onTrack} on track · {reminderCounts.off} off · {reminderCounts.snoozed} snoozed.
                         </p>
                         {onTrackList.length > 0 ? (
                           <button
@@ -1071,7 +1174,7 @@ export default function HistoryPage() {
                             onClick={() => {
                               setReminderFilter('on_track')
                             }}
-                            className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95"
+                            className="mt-3 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white active:scale-95"
                           >
                             View on track ({onTrackList.length})
                           </button>
@@ -1101,7 +1204,7 @@ export default function HistoryPage() {
                   <div className="pg-rem-empty rounded-[20px] p-5 text-center">
                     <p className="pg-title text-base text-ink">Nothing here</p>
                     <p className="mt-1 text-xs font-semibold text-ink-soft">No projects match this filter right now.</p>
-                    <button type="button" onClick={() => setReminderFilter('needs')} className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-extrabold text-white active:scale-95">
+                    <button type="button" onClick={() => setReminderFilter('needs')} className="mt-3 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white active:scale-95">
                       Back to due now
                     </button>
                   </div>
@@ -1118,7 +1221,7 @@ export default function HistoryPage() {
             TAB 3: PUBLISHED HISTORY
             ═══════════════════════════════════════════════════════════════ */}
         {activeTab === 'history' ? (
-          <div className="mt-5">
+          <div className="mx-auto mt-4 w-full max-w-[860px]">
             {postsQ.isPending ? (
               <div className="space-y-3">
                 <Skeleton className="h-20 w-full rounded-[24px]" />
@@ -1146,7 +1249,10 @@ export default function HistoryPage() {
                 <div className="pg-glass flex items-center justify-between rounded-[24px] px-4 py-3.5">
                   <div>
                     <p className="pg-title text-lg leading-none text-ink">{publishedEntries.length} published</p>
-                    <p className="mt-1 text-[11px] font-bold text-ink-soft">across {usedProjects} project{usedProjects === 1 ? '' : 's'}</p>
+                    <p className="mt-1 text-[11px] font-bold text-ink-soft">
+                      across {usedProjects} project{usedProjects === 1 ? '' : 's'}
+                      {publishedEntries.length > historyShown ? ` · showing latest ${historyShown}` : ''}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] font-bold tracking-wide text-ink-soft uppercase">Latest</p>
@@ -1160,7 +1266,7 @@ export default function HistoryPage() {
                       {section.name}
                       <span className="text-[10px] font-bold normal-case">{section.items.length}</span>
                     </h2>
-                    <div className="mt-2.5 space-y-2">
+                    <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                       {section.items.map((post) => {
                         const project = projectById.get(post.project_id)
                         const when = publishedAt(post)
@@ -1181,7 +1287,7 @@ export default function HistoryPage() {
                               </p>
                             </div>
                             <div className="shrink-0 text-right">
-                              <span className="inline-block rounded-full bg-[#e4ebff] px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-[#3f63c8]">
+                              <span className="inline-block rounded-full bg-[#e4ebff] px-2 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-[#2f4ea3] dark:bg-white/10 dark:text-[#b9c8ff]">
                                 {timeAgo(when)}
                               </span>
                               <p className="mt-1 text-[10px] font-bold whitespace-nowrap text-ink-soft">{exactWhen(when)}</p>
@@ -1192,11 +1298,44 @@ export default function HistoryPage() {
                     </div>
                   </section>
                 ))}
+                {publishedEntries.length > historyShown ? (
+                  <button
+                    type="button"
+                    onClick={() => setHistoryShown((n) => n + 100)}
+                    className="mt-5 min-h-11 w-full rounded-full bg-ink px-4 text-xs font-extrabold text-white transition active:scale-[0.99]"
+                  >
+                    Show more ({publishedEntries.length - historyShown} older)
+                  </button>
+                ) : null}
               </>
             )}
           </div>
         ) : null}
       </div>
+
+      {undoToast ? (
+        <div
+          role="status"
+          className="fixed right-3 bottom-24 left-3 z-40 mx-auto flex max-w-[440px] items-center gap-3 rounded-full bg-ink px-4 py-2 text-white shadow-xl dark:bg-white dark:text-ink"
+        >
+          <p className="min-w-0 flex-1 truncate text-xs font-bold">{undoToast.message}</p>
+          <button
+            type="button"
+            onClick={undoToast.restore}
+            className="min-h-11 shrink-0 rounded-full px-3 text-xs font-extrabold underline underline-offset-2 active:scale-95"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => setUndoToast(null)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-95"
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
 
       {/* ── Docked TabBar with Plan active ── */}
       <TabBar active="plan" />

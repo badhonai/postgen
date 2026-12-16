@@ -1,11 +1,12 @@
 import { Suspense, lazy } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import RequireAuth from './features/auth/RequireAuth'
 import { useAuth } from './features/auth/context'
 import { isSupabaseConfigured } from './lib/env'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
-import { Spinner } from './components/ui'
+import { Skeleton, SparkleLogo } from './components/ui'
+import TabBar, { type TabBarActive } from './components/TabBar'
 
 // Authed pages are split into their own chunks: the landing/login load
 // stays tiny and each heavy screen (editor, settings, shares…) downloads
@@ -40,11 +41,53 @@ function LoginRoute() {
 }
 
 function PageFallback() {
+  // Skeleton shell in the app's own shape (logo + title + tiles) so a
+  // slow chunk/auth check reads as "PostGen loading", not a blank flash.
   return (
-    <div className="pg-shell flex min-h-dvh items-center justify-center">
-      <Spinner />
+    <div className="pg-shell" role="status" aria-label="Loading PostGen">
+      <div className="mx-auto max-w-[440px] px-5 pt-8 sm:max-w-[560px]">
+        <div className="flex items-center gap-2.5">
+          <SparkleLogo size={46} />
+          <div>
+            <p className="pg-title text-lg leading-none text-ink">PostGen</p>
+            <p className="mt-1 text-[11px] font-bold text-ink-soft">X Post Studio</p>
+          </div>
+        </div>
+        <Skeleton className="mt-6 h-9 w-52 rounded-full" />
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <Skeleton className="h-[136px] rounded-[28px]" />
+          <Skeleton className="h-[136px] rounded-[28px]" />
+          <Skeleton className="h-[136px] rounded-[28px]" />
+          <Skeleton className="h-[136px] rounded-[28px]" />
+        </div>
+        <span className="sr-only">Loading…</span>
+      </div>
     </div>
   )
+}
+
+/**
+ * Bottom nav persistence: Dashboard / Plan / Inbox / Settings render
+ * their own TabBar (Dashboard's "+" opens its create sheet). The other
+ * main screens used to lose the nav entirely, stranding the user on
+ * Back-only navigation, so App supplies it there. Deliberately NOT on
+ * the post editor or project detail: both have their own sticky action
+ * dock, and stacking the tab bar over it would cover Save/Post on X.
+ */
+const APP_TABBAR: Record<string, TabBarActive> = {
+  '/prompts': 'none',
+  '/Artworks': 'none',
+  '/artworks': 'none',
+  '/studio': 'none',
+  '/profile': 'settings',
+}
+
+function AppTabBar() {
+  const { session } = useAuth()
+  const { pathname } = useLocation()
+  const active = APP_TABBAR[pathname]
+  if (!session || !active) return null
+  return <TabBar active={active} />
 }
 
 export default function App() {
@@ -53,6 +96,7 @@ export default function App() {
       <Suspense fallback={null}>
         <CommandPalette />
       </Suspense>
+      <AppTabBar />
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<RootRoute />} />

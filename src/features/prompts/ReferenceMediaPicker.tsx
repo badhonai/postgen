@@ -50,7 +50,7 @@ export default function ReferenceMediaPicker({
           <button
             type="button"
             aria-label="Close"
-            className="pg-glass flex h-9 w-9 items-center justify-center rounded-full text-ink"
+            className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
             onClick={onClose}
           >
             ✕
@@ -68,6 +68,7 @@ export default function ReferenceMediaPicker({
               // a fresh upload is a reference by definition — select it
               setDraft((cur) => (cur.includes(asset.id) ? cur : [...cur, asset.id]))
               void qc.invalidateQueries({ queryKey: ['all-assets-by-project'] })
+              void qc.invalidateQueries({ queryKey: ['assets'] })
             }}
           />
         </div>
@@ -77,7 +78,7 @@ export default function ReferenceMediaPicker({
             <button
               type="button"
               onClick={() => setProjectId('')}
-              className={`flex-1 rounded-full px-2 py-1.5 text-[12px] font-extrabold transition ${
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-2 py-1.5 text-[12px] font-extrabold transition ${
                 projectId === '' ? 'bg-butter text-ink' : 'text-ink-soft'
               }`}
             >
@@ -88,7 +89,8 @@ export default function ReferenceMediaPicker({
                 key={g.projectId}
                 type="button"
                 onClick={() => setProjectId(g.projectId)}
-                className={`flex-1 truncate rounded-full px-2 py-1.5 text-[12px] font-extrabold transition ${
+                title={g.projectName}
+                className={`flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-2 py-1.5 text-[12px] leading-tight font-extrabold break-words transition ${
                   projectId === g.projectId ? 'bg-butter text-ink' : 'text-ink-soft'
                 }`}
               >
@@ -143,7 +145,7 @@ export default function ReferenceMediaPicker({
           <span className="text-xs font-bold text-ink-soft">
             {draft.length} selected
           </span>
-          <Button className="ml-auto" onClick={() => onChange(draft)}>
+          <Button className="ml-auto min-h-11" onClick={() => onChange(draft)}>
             Use these
           </Button>
         </div>

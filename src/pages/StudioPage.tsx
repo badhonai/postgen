@@ -17,7 +17,7 @@ const STATUS: Record<StudioJob['status'], { label: string; tone: string }> = {
   open: { label: 'Waiting for visuals', tone: 'bg-amber-500/15 text-amber-900 dark:text-amber-200' },
   returned: { label: 'Visuals returned', tone: 'bg-violet-500/15 text-violet-900 dark:text-violet-200' },
   rendered: { label: 'Rendered', tone: 'bg-emerald-500/15 text-emerald-900 dark:text-emerald-200' },
-  archived: { label: 'Archived', tone: 'bg-black/10 text-ink-soft' },
+  archived: { label: 'Archived', tone: 'bg-black/10 text-ink-soft dark:bg-white/10' },
 }
 
 function KindChip({ kind }: { kind: StudioFile['kind'] }) {
@@ -25,7 +25,7 @@ function KindChip({ kind }: { kind: StudioFile['kind'] }) {
     handoff: 'bg-sky-500/15 text-sky-900 dark:text-sky-200',
     return: 'bg-violet-500/15 text-violet-900 dark:text-violet-200',
     render: 'bg-emerald-500/15 text-emerald-900 dark:text-emerald-200',
-    note: 'bg-black/10 text-ink-soft',
+    note: 'bg-black/10 text-ink-soft dark:bg-white/10',
   }
   return (
     <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide', map[kind])}>
@@ -67,7 +67,7 @@ export default function StudioPage() {
 
   return (
     <div className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-8 pb-36">
+      <div className="mx-auto max-w-[440px] px-4 pt-8 pb-40 sm:max-w-[760px] sm:px-5 lg:max-w-[960px]">
         <header className="flex items-center justify-between">
           <div>
             <p className="pg-title text-2xl leading-none text-ink">Studio</p>
@@ -94,8 +94,20 @@ export default function StudioPage() {
           use these files — clear a folder any time, or keep it to edit the video later.
         </p>
 
-        {studio.isError && <ErrorBox message={errorMessage(studio.error, 'Could not load studio folders')} />}
+        {studio.isError ? (
+          <div className="mt-4">
+            <ErrorBox message={errorMessage(studio.error, 'Could not load studio folders')} />
+            <button
+              type="button"
+              onClick={() => void studio.refetch()}
+              className="mt-2 min-h-11 rounded-full bg-ink px-4 text-xs font-extrabold text-white transition active:scale-95"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
         {deleteJob.isError && <ErrorBox message={errorMessage(deleteJob.error, 'Could not clear the folder')} />}
+        {deleteFile.isError && <ErrorBox message={errorMessage(deleteFile.error, 'Could not delete that file')} />}
 
         {studio.data?.missing && (
           <p className="mt-6 rounded-2xl bg-amber-500/10 px-4 py-3 text-[12px] font-bold text-amber-900 dark:text-amber-200">
@@ -103,11 +115,28 @@ export default function StudioPage() {
           </p>
         )}
 
-        <div className="mt-5 space-y-3">
-          {jobs.length === 0 && !studio.data?.missing && (
-            <p className="pg-glass rounded-3xl px-5 py-6 text-center text-[13px] font-bold text-ink-soft">
-              No folders yet. Ask your agent for a video — it creates one here automatically.
-            </p>
+        <div className="mt-5 grid items-start gap-3 sm:grid-cols-2">
+          {jobs.length === 0 && !studio.data?.missing && !studio.isError && (
+            <div className="pg-glass rounded-3xl px-5 py-8 text-center sm:col-span-2">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-black/[0.05] text-ink dark:bg-white/10">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2.5" y="5" width="19" height="14" rx="3" />
+                  <path d="M10 9.5l5 2.5-5 2.5z" />
+                </svg>
+              </span>
+              <p className="pg-title mt-3 text-base text-ink">No video folders yet</p>
+              <p className="mx-auto mt-1.5 max-w-[340px] text-[13px] leading-relaxed font-semibold text-ink-soft">
+                Ask your agent for a video and its working folder appears here automatically,
+                with the voice, source and returned scenes. Nothing to set up first.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="mt-4 min-h-11 rounded-full bg-ink px-5 text-xs font-extrabold text-white transition active:scale-95"
+              >
+                Go to projects
+              </button>
+            </div>
           )}
 
           {jobs.map((job) => {
@@ -116,11 +145,11 @@ export default function StudioPage() {
             const isOpen = open === job.id
             const status = STATUS[job.status] ?? STATUS.open
             return (
-              <section key={job.id} className="pg-glass overflow-hidden rounded-3xl">
+              <section key={job.id} className={cn('pg-glass overflow-hidden rounded-3xl', isOpen && 'sm:col-span-2')}>
                 <button
                   type="button"
                   onClick={() => setOpen(isOpen ? null : job.id)}
-                  className="flex w-full items-start gap-3 px-4 py-4 text-left"
+                  className="flex min-h-11 w-full items-start gap-3 px-4 py-4 text-left"
                 >
                   <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-ink dark:bg-white/10">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -164,10 +193,11 @@ export default function StudioPage() {
                           <button
                             type="button"
                             title="Download"
+                            aria-label={`Download ${file.path}`}
                             onClick={() =>
                               void getSignedUrl(file.r2_key).then((url) => window.open(url, '_blank', 'noopener'))
                             }
-                            className="shrink-0 rounded-full p-1.5 text-ink-soft transition hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
                           >
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16" />
@@ -176,8 +206,9 @@ export default function StudioPage() {
                           <button
                             type="button"
                             title="Delete this file"
+                            aria-label={`Delete ${file.path}`}
                             onClick={() => deleteFile.mutate(file)}
-                            className="shrink-0 rounded-full p-1.5 text-ink-soft transition hover:bg-rose-500/10 hover:text-rose-600 active:scale-95"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition hover:bg-rose-500/10 hover:text-rose-600 active:scale-95"
                           >
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />
@@ -195,7 +226,7 @@ export default function StudioPage() {
                         <button
                           type="button"
                           onClick={() => navigate(`/projects/${job.project_id}`)}
-                          className="rounded-full bg-black/[0.06] px-3 py-1.5 text-[11.5px] font-black text-ink transition active:scale-95 dark:bg-white/10"
+                          className="min-h-11 rounded-full bg-black/[0.06] px-4 text-[11.5px] font-black text-ink transition active:scale-95 dark:bg-white/10"
                         >
                           Open project
                         </button>
@@ -203,7 +234,7 @@ export default function StudioPage() {
                       <button
                         type="button"
                         onClick={() => setConfirming(confirming === job.id ? null : job.id)}
-                        className="ml-auto rounded-full bg-rose-500/10 px-3 py-1.5 text-[11.5px] font-black text-rose-700 transition active:scale-95 dark:text-rose-300"
+                        className="ml-auto min-h-11 rounded-full bg-rose-500/10 px-4 text-[11.5px] font-black text-rose-700 transition active:scale-95 dark:text-rose-300"
                       >
                         Clear storage
                       </button>
@@ -224,14 +255,14 @@ export default function StudioPage() {
                               setOpen(null)
                             }}
                             disabled={deleteJob.isPending}
-                            className="rounded-full bg-rose-600 px-3 py-1.5 text-[11.5px] font-black text-white transition active:scale-95 disabled:opacity-60"
+                            className="min-h-11 rounded-full bg-rose-600 px-4 text-[11.5px] font-black text-white transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {deleteJob.isPending ? 'Clearing…' : 'Yes, delete'}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirming(null)}
-                            className="rounded-full bg-black/[0.06] px-3 py-1.5 text-[11.5px] font-black text-ink dark:bg-white/10"
+                            className="min-h-11 rounded-full bg-black/[0.06] px-4 text-[11.5px] font-black text-ink dark:bg-white/10"
                           >
                             Keep
                           </button>

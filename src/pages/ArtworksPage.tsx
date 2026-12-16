@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useProjects } from '../features/projects/api'
 import { useDeletePost, usePosts, useSavePost, type PostListItem } from '../features/posts/api'
 import AssetPickerDialog from '../features/media/AssetPickerDialog'
@@ -29,6 +30,13 @@ export default function ArtworksPage() {
   const artworksQuery = usePosts({ type: 'artwork' })
   const savePost = useSavePost()
   const deletePost = useDeletePost()
+  const qc = useQueryClient()
+  /** Dashboard artwork count lives in post-summaries; post mutations
+   *  only invalidate ['posts'], so the count lagged after add/delete. */
+  const invalidateCounts = () => {
+    void qc.invalidateQueries({ queryKey: ['post-summaries'] })
+    void qc.invalidateQueries({ queryKey: ['posts'] })
+  }
 
   const projectList = useMemo(() => projects.data ?? [], [projects.data])
   const requestedProject = params.get('project') ?? ''
@@ -130,6 +138,9 @@ export default function ArtworksPage() {
         media: [{ tweetIndex: 0, asset }],
         meta: effectiveAddKind === 'artwork' ? {} : { artwork_kind: effectiveAddKind },
       })
+      invalidateCounts()
+      // A project filter could hide the image just added.
+      setFilterProject('all')
       setNotice(`Added "${title}" to ${projectName(activeProjectId)} as ${effectiveAddKind === 'character' ? 'a character (kept permanently)' : effectiveAddKind === 'creative' ? 'a creative image' : 'an artwork'}.`)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not add that image as an artwork.')
@@ -175,6 +186,7 @@ export default function ArtworksPage() {
     if (!window.confirm(warning)) return
     try {
       await deletePost.mutateAsync(artwork.id)
+      invalidateCounts()
       setNotice('Artwork deleted.')
     } catch {
       setNotice('Could not delete that artwork.')
@@ -188,6 +200,7 @@ export default function ArtworksPage() {
     setDownloaded(null)
     try {
       await deletePost.mutateAsync(target.id)
+      invalidateCounts()
       setNotice('Downloaded and deleted from the gallery.')
     } catch {
       setNotice('Downloaded, but the gallery copy could not be deleted.')
@@ -231,7 +244,7 @@ export default function ArtworksPage() {
               role="tab"
               aria-selected={tab === k}
               onClick={() => { setTab(k); setFilterProject('all') }}
-              className={`flex-1 rounded-full px-2 py-2.5 text-[12.5px] font-extrabold transition ${
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-2 py-2.5 text-[12.5px] font-extrabold transition ${
                 tab === k ? 'bg-ink text-white' : 'text-ink-soft'
               }`}
             >
@@ -240,13 +253,17 @@ export default function ArtworksPage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAdd((v) => !v)}
-          className="pg-glass mt-3 w-full rounded-full py-2.5 text-[12.5px] font-extrabold text-ink transition active:scale-[0.98]"
-        >
-          {showAdd ? 'Close upload' : tab === 'creative' ? '+ Upload creative image' : '+ Upload artwork or character'}
-        </button>
+        {/* One upload CTA at a time: when the gallery is empty the empty
+            state below carries it, so this toggle steps aside. */}
+        {showAdd || artworksQuery.isPending || grouped.length > 0 || filterProject !== 'all' ? (
+          <button
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className="pg-glass mt-3 flex min-h-11 w-full items-center justify-center rounded-full py-2.5 text-[12.5px] font-extrabold text-ink transition active:scale-[0.98]"
+          >
+            {showAdd ? 'Close upload' : tab === 'creative' ? '+ Upload creative image' : '+ Upload artwork or character'}
+          </button>
+        ) : null}
 
         {/* ── Upload (occasional use, so it stays collapsed) ── */}
         {showAdd ? (
@@ -254,7 +271,7 @@ export default function ArtworksPage() {
           <h2 className="pg-title text-lg text-ink">{tab === 'creative' ? 'Add creative images' : 'Add artworks'}</h2>
           <label className="mt-3.5 block">
             <span className="mb-1.5 block text-xs font-extrabold text-ink-soft">Upload into project</span>
-            <Select value={activeProjectId} onChange={(e) => setProjectId(e.target.value)}>
+            <Select className="min-h-11" value={activeProjectId} onChange={(e) => setProjectId(e.target.value)}>
               {projectList.length === 0 ? <option value="">No projects yet</option> : null}
               {projectList.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -271,7 +288,7 @@ export default function ArtworksPage() {
                 key={k}
                 type="button"
                 onClick={() => setAddKind(k)}
-                className={`flex-1 rounded-full px-2 py-2 text-[12px] font-extrabold capitalize transition ${
+                className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-2 py-2 text-[12px] font-extrabold capitalize transition ${
                   addKind === k ? 'bg-ink text-white' : 'text-ink-soft'
                 }`}
               >
@@ -302,7 +319,7 @@ export default function ArtworksPage() {
 
           <Button
             variant="ghost"
-            className="mt-3 w-full py-2.5"
+            className="mt-3 min-h-11 w-full py-2.5"
             disabled={!activeProjectId}
             onClick={() => setPickerOpen(true)}
           >
@@ -332,8 +349,8 @@ export default function ArtworksPage() {
                 onClick={() => setFilterProject('all')}
                 className={
                   filterProject === 'all'
-                    ? 'rounded-full bg-ink px-3 py-1.5 text-[12px] font-bold text-white transition active:scale-95'
-                    : 'pg-glass rounded-full px-3 py-1.5 text-[12px] font-bold text-ink transition active:scale-95'
+                    ? 'flex min-h-11 max-w-full items-center rounded-full bg-ink px-3.5 py-1.5 text-left text-[12px] font-bold break-words text-white transition active:scale-95'
+                    : 'pg-glass flex min-h-11 max-w-full items-center rounded-full px-3.5 py-1.5 text-left text-[12px] font-bold break-words text-ink transition active:scale-95'
                 }
               >
                 All projects ({tab === 'creative' ? creativeCount : artworkTabCount})
@@ -347,8 +364,8 @@ export default function ArtworksPage() {
                     onClick={() => setFilterProject(fp.id)}
                     className={
                       filterProject === fp.id
-                        ? 'rounded-full bg-ink px-3 py-1.5 text-[12px] font-bold text-white transition active:scale-95'
-                        : 'pg-glass rounded-full px-3 py-1.5 text-[12px] font-bold text-ink transition active:scale-95'
+                        ? 'flex min-h-11 max-w-full items-center rounded-full bg-ink px-3.5 py-1.5 text-left text-[12px] font-bold break-words text-white transition active:scale-95'
+                        : 'pg-glass flex min-h-11 max-w-full items-center rounded-full px-3.5 py-1.5 text-left text-[12px] font-bold break-words text-ink transition active:scale-95'
                     }
                   >
                     {fp.name} ({count})
@@ -360,7 +377,17 @@ export default function ArtworksPage() {
         </div>
 
         {notice ? (
-          <p className="mt-3 rounded-[16px] bg-white/55 px-3.5 py-2.5 text-[13px] font-bold text-ink">{notice}</p>
+          <div className="mt-3 flex items-center gap-2 rounded-[16px] bg-white/55 py-1 pr-1 pl-3.5">
+            <p className="min-w-0 flex-1 text-[13px] font-bold text-ink">{notice}</p>
+            <button
+              type="button"
+              aria-label="Dismiss notice"
+              onClick={() => setNotice(null)}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+            >
+              ✕
+            </button>
+          </div>
         ) : null}
 
         {projects.isPending || artworksQuery.isPending ? (
@@ -378,15 +405,28 @@ export default function ArtworksPage() {
               {filterProject !== 'all'
                 ? 'Nothing matches that filter.'
                 : tab === 'creative'
-                  ? 'No creative images yet. Ask the AI to make some, or upload above.'
-                  : 'No artworks yet. Upload a character or artwork with the button above.'}
+                  ? 'No creative images yet. Ask the AI to make some, or upload one.'
+                  : 'No artworks yet. Upload a character or artwork to start the gallery.'}
             </p>
+            {filterProject !== 'all' ? (
+              <button
+                type="button"
+                onClick={() => setFilterProject('all')}
+                className="mt-2 inline-flex min-h-11 items-center px-3 text-[13px] font-extrabold text-ink underline underline-offset-2"
+              >
+                Show all projects
+              </button>
+            ) : !showAdd ? (
+              <Button className="mt-4 min-h-11" onClick={() => setShowAdd(true)}>
+                {tab === 'creative' ? '+ Upload creative image' : '+ Upload artwork'}
+              </Button>
+            ) : null}
           </div>
         ) : (
           grouped.map(([pid, list]) => (
             <section key={pid} className="mt-5">
               <div className="flex items-center gap-2 px-1">
-                <h3 className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-ink">
+                <h3 title={projectName(pid)} className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-tight font-extrabold break-words text-ink">
                   {projectName(pid)}
                 </h3>
                 <span className="shrink-0 text-[12px] font-bold text-ink-soft">
@@ -406,7 +446,7 @@ export default function ArtworksPage() {
                         ) : null}
                       </div>
                       <div className="p-2.5 pb-1.5">
-                        <p className="truncate text-[13px] font-bold text-ink">
+                        <p className="line-clamp-2 text-[13px] leading-snug font-bold break-words text-ink">
                           {artwork.title || artwork.content_text || 'Untitled artwork'}
                         </p>
                         <p className="mt-0.5 line-clamp-2 min-h-8 text-[11px] leading-snug font-semibold text-ink-soft">
@@ -420,18 +460,23 @@ export default function ArtworksPage() {
                       <button
                         type="button"
                         disabled={!artwork.cover}
+                        title={!artwork.cover ? 'No image file to download yet' : undefined}
                         onClick={() => void download(artwork)}
-                        className="flex-1 rounded-full bg-ink px-2 py-2 text-[11px] font-bold text-white transition active:scale-95 disabled:opacity-40"
+                        className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-ink px-2 py-2 text-[11px] font-bold whitespace-nowrap text-white transition active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                       >
                         Download
                       </button>
                       <button
                         type="button"
                         disabled={deletePost.isPending}
+                        aria-busy={deletePost.isPending && deletePost.variables === artwork.id}
                         onClick={() => void remove(artwork)}
-                        className="flex-1 rounded-full border border-rose-300/70 bg-rose-soft/60 px-2 py-2 text-[11px] font-bold text-rose-700 transition active:scale-95 disabled:opacity-40"
+                        className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-rose-300/70 bg-rose-soft/60 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-rose-700 transition active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                       >
-                        Delete
+                        {deletePost.isPending && deletePost.variables === artwork.id ? (
+                          <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        ) : null}
+                        {deletePost.isPending && deletePost.variables === artwork.id ? 'Deleting…' : 'Delete'}
                       </button>
                     </div>
                   </article>
@@ -457,13 +502,17 @@ export default function ArtworksPage() {
             <div className="mt-4 flex gap-2">
               <Button
                 variant="danger"
-                className="flex-1 py-3"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 py-3 whitespace-nowrap"
                 disabled={deletePost.isPending}
+                aria-busy={deletePost.isPending}
                 onClick={() => void deleteDownloaded()}
               >
+                {deletePost.isPending ? (
+                  <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : null}
                 {deletePost.isPending ? 'Deleting…' : 'Delete'}
               </Button>
-              <Button variant="ghost" className="flex-1 py-3" onClick={() => setDownloaded(null)}>
+              <Button variant="ghost" className="min-h-11 flex-1 py-3" disabled={deletePost.isPending} onClick={() => setDownloaded(null)}>
                 Cancel
               </Button>
             </div>

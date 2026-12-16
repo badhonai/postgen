@@ -36,12 +36,12 @@ const SWATCH: Record<AccentId, string> = {
 function CopyBlock({ title, text }: { title: string; text: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="rounded-[16px] bg-white/45">
-      <div className="flex items-center justify-between border-b border-white/50 px-3 py-1.5">
+    <div className="rounded-[16px] bg-white/45 dark:bg-white/5">
+      <div className="flex items-center justify-between border-b border-black/5 dark:border-white/10 px-3 py-1.5">
         <span className="text-xs font-bold text-ink-soft">{title}</span>
         <Button
           variant="ghost"
-          className="px-2.5 py-1 text-xs"
+          className="min-h-11 px-3 text-xs"
           onClick={() => {
             void navigator.clipboard.writeText(text)
             setCopied(true)
@@ -108,7 +108,7 @@ function Row({
       <span className="text-[15px] font-bold text-ink">{label}</span>
       <span className="ml-auto flex items-center gap-2">
         {badge !== undefined ? (
-          <span className="rounded-full bg-butter/80 px-2 py-0.5 text-[11px] font-bold text-ink">
+          <span className="rounded-full bg-butter dark:text-[#292550] px-2 py-0.5 text-[11px] font-bold text-ink">
             {badge}
           </span>
         ) : null}
@@ -124,12 +124,12 @@ function Row({
   )
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-white/35">
+      <button type="button" onClick={onClick} className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition hover:bg-white/35 dark:hover:bg-white/10">
         {content}
       </button>
     )
   }
-  return <div className="flex w-full items-center gap-3 px-4 py-3.5">{content}</div>
+  return <div className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">{content}</div>
 }
 
 function relTime(iso: string): string {
@@ -283,7 +283,7 @@ export default function SettingsPage() {
 
   return (
     <main className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-6 pb-28">
+      <div className="mx-auto max-w-[560px] px-4 pt-6 pb-[calc(10rem+env(safe-area-inset-bottom))] sm:px-5">
         {/* ── header ── */}
         <header>
           <button
@@ -303,7 +303,7 @@ export default function SettingsPage() {
         <section className="mt-7">
           <div className="pg-glass overflow-hidden rounded-[22px]">
             <GroupTitle>Accounts</GroupTitle>
-            <div className="divide-y divide-white/50">
+            <div className="divide-y divide-black/5 dark:divide-white/10">
               {user ? (
                 <div className="flex items-center gap-3 px-4 py-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-extrabold text-white">
@@ -313,14 +313,14 @@ export default function SettingsPage() {
                     <span className="block truncate text-sm font-bold text-ink">{user.email}</span>
                     <span className="block text-[11px] font-semibold text-ink-soft">This device is signed in as this account</span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-butter/80 px-2.5 py-1 text-[10px] font-extrabold text-ink">CURRENT</span>
+                  <span className="shrink-0 rounded-full bg-butter dark:text-[#292550] px-2.5 py-1 text-[10px] font-extrabold text-ink">CURRENT</span>
                 </div>
               ) : null}
               {accounts
                 .filter((a) => a.id !== user?.id)
                 .map((acc) => (
                   <div key={acc.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/60 text-sm font-extrabold text-ink">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/60 text-sm font-extrabold text-ink dark:bg-white/10">
                       {acc.email.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -329,7 +329,7 @@ export default function SettingsPage() {
                     </span>
                     <Button
                       variant="ghost"
-                      className="shrink-0 px-3 py-1.5 text-xs"
+                      className="min-h-11 shrink-0 px-3 text-xs"
                       disabled={switchingId !== null}
                       onClick={() => doSwitch(acc)}
                     >
@@ -338,7 +338,7 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       aria-label={`Remove ${acc.email} from this device`}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/55 text-xs text-ink-soft transition hover:text-ink"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/55 text-xs text-ink-soft transition hover:text-ink dark:bg-white/10"
                       onClick={() => {
                         forgetAccount(acc.id)
                         setAccounts(loadAccounts())
@@ -349,7 +349,7 @@ export default function SettingsPage() {
                   </div>
                 ))}
             </div>
-            <div className="space-y-2 border-t border-white/50 px-4 py-3">
+            <div className="space-y-2 border-t border-black/5 dark:border-white/10 px-4 py-3">
               <p className="text-sm font-bold text-ink">Username login</p>
               <p className="text-[11px] leading-relaxed font-semibold text-ink-soft">
                 Sign in with a username instead of your email. 3-30 characters, letters, numbers,
@@ -366,8 +366,25 @@ export default function SettingsPage() {
                   autoCorrect="off"
                   spellCheck={false}
                 />
+                {usernameValue ? (
+                  <button
+                    type="button"
+                    aria-label="Clear username field"
+                    onClick={() => setUsernameDraft('')}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/55 text-ink-soft transition hover:text-ink active:scale-95 dark:bg-white/10"
+                  >
+                    ✕
+                  </button>
+                ) : null}
                 <Button
-                  className="shrink-0 px-4 py-2 text-xs"
+                  className="min-h-11 shrink-0 px-4 text-xs"
+                  title={
+                    usernameValue === usernameSaved
+                      ? 'No change to save'
+                      : usernameValue !== '' && !isValidUsername(usernameValue)
+                        ? 'Fix the username format first'
+                        : undefined
+                  }
                   disabled={
                     setUsernameMut.isPending ||
                     usernameValue === usernameSaved ||
@@ -382,20 +399,25 @@ export default function SettingsPage() {
                   {setUsernameMut.isPending ? 'Saving…' : usernameSaved ? 'Change' : 'Set username'}
                 </Button>
               </div>
+              {usernameValue === usernameSaved && !setUsernameMut.isPending ? (
+                <p className="text-[11px] font-semibold text-ink-soft">
+                  {usernameSaved ? 'No change yet. Edit the username to enable saving.' : 'Type a username to enable saving.'}
+                </p>
+              ) : null}
               {usernameValue !== '' && !isValidUsername(usernameValue) ? (
-                <p className="text-[11px] font-bold text-rose-700">Use 3-30 characters, starting with a letter or number.</p>
+                <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300">Use 3-30 characters, starting with a letter or number.</p>
               ) : null}
               {setUsernameMut.isError ? (
-                <p className="text-[11px] font-bold text-rose-700">
+                <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300">
                   {setUsernameMut.error instanceof Error ? setUsernameMut.error.message : 'Could not save username.'}
                 </p>
               ) : null}
               {setUsernameMut.isSuccess && usernameDraft === null ? (
-                <p className="text-[11px] font-bold text-emerald-700">{usernameSaved ? `Saved. You can sign in as ${usernameSaved}.` : 'Username removed.'}</p>
+                <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{usernameSaved ? `Saved. You can sign in as ${usernameSaved}.` : 'Username removed.'}</p>
               ) : null}
             </div>
             {showAdd ? (
-              <div className="space-y-2 border-t border-white/50 px-4 py-3">
+              <div className="space-y-2 border-t border-black/5 dark:border-white/10 px-4 py-3">
                 <Input
                   type="text"
                   placeholder="Email or username of the other account"
@@ -414,13 +436,16 @@ export default function SettingsPage() {
                   }}
                 />
                 <div className="flex items-center gap-2 pt-1">
-                  <Button className="px-4 py-2 text-xs" disabled={addBusy || !addEmail.trim() || !addPassword} onClick={submitAddAccount}>
+                  <Button className="min-h-11 px-4 text-xs" title={!addEmail.trim() || !addPassword ? 'Enter the email/username and password first' : undefined} disabled={addBusy || !addEmail.trim() || !addPassword} onClick={submitAddAccount}>
                     {addBusy ? 'Adding…' : 'Add account'}
                   </Button>
-                  <Button variant="ghost" className="px-3 py-2 text-xs" onClick={() => setShowAdd(false)}>
+                  <Button variant="ghost" className="min-h-11 px-3 text-xs" onClick={() => setShowAdd(false)}>
                     Cancel
                   </Button>
                 </div>
+                {!addEmail.trim() || !addPassword ? (
+                  <p className="text-[11px] font-semibold text-ink-soft">Enter both the email/username and password to add the account.</p>
+                ) : null}
                 <p className="text-[11px] leading-relaxed font-semibold text-ink-soft">
                   The account is saved on this device only, so you can switch back and forth without
                   passwords. Don't add accounts on shared devices.
@@ -430,19 +455,19 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setShowAdd(true)}
-                className="flex w-full items-center gap-2 border-t border-white/50 px-4 py-3 text-left text-sm font-bold text-ink transition hover:bg-white/35"
+                className="flex min-h-11 w-full items-center gap-2 border-t border-black/5 px-4 py-2 text-left text-sm font-bold text-ink transition hover:bg-white/35 dark:border-white/10 dark:hover:bg-white/10"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/55 text-base leading-none">+</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/55 text-base leading-none dark:bg-white/10">+</span>
                 Add another account
               </button>
             )}
-            {accountError ? <p className="px-4 pb-3 text-[11px] font-bold text-rose-700">{accountError}</p> : null}
+            {accountError ? <p className="px-4 pb-3 text-[11px] font-bold text-rose-700 dark:text-rose-300">{accountError}</p> : null}
           </div>
         </section>
 
         {/* ── Appearance ── */}
         <section className="mt-7">
-          <div className="pg-glass divide-y divide-white/50 overflow-hidden rounded-[22px]">
+          <div className="pg-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden rounded-[22px]">
             <GroupTitle>Appearance</GroupTitle>
             <Row
               label="Theme"
@@ -470,22 +495,27 @@ export default function SettingsPage() {
                 </RowIcon>
               }
             >
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-0.5">
                 {ACCENTS.map((a) => (
                   <button
                     key={a.id}
                     type="button"
                     title={a.label}
-                    aria-label={a.label}
-                    className={`h-6 w-6 rounded-full transition-transform hover:scale-110 ${
-                      accent === a.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-white/40' : ''
-                    }`}
-                    style={{ background: SWATCH[a.id] }}
+                    aria-label={`${a.label} accent`}
+                    aria-pressed={accent === a.id}
+                    className="flex h-11 w-11 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95"
                     onClick={() => {
                       applyAccent(a.id)
                       setAccent(a.id)
                     }}
-                  />
+                  >
+                    <span
+                      className={`h-6 w-6 rounded-full ${
+                        accent === a.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-white/60 dark:ring-offset-transparent' : 'ring-1 ring-black/10 dark:ring-white/20'
+                      }`}
+                      style={{ background: SWATCH[a.id] }}
+                    />
+                  </button>
                 ))}
               </span>
             </Row>
@@ -512,11 +542,12 @@ export default function SettingsPage() {
                 rows={7}
                 maxLength={4000}
                 placeholder={'No emojis. No em dashes. Write between 20,000 and 24,990 characters. Use clean line gaps between sections…'}
-                className="pg-scroll mt-2.5 w-full resize-y rounded-[16px] bg-white/55 px-3.5 py-3 text-sm leading-relaxed font-semibold text-ink placeholder:text-ink-soft/50 focus:ring-2 focus:ring-ink/60 focus:outline-none"
+                className="pg-scroll mt-2.5 w-full resize-y rounded-[16px] bg-white/55 px-3.5 py-3 text-sm leading-relaxed font-semibold text-ink placeholder:text-ink-soft/70 focus:ring-2 focus:ring-ink/60 focus:outline-none dark:bg-white/5"
               />
               <div className="mt-2 flex items-center gap-2">
                 <Button
-                  className="px-4 py-2 text-xs"
+                  className="min-h-11 px-4 text-xs"
+                  title={globalValue.trim() === globalSaved.trim() ? 'No change to save' : undefined}
                   disabled={setGlobal.isPending || globalValue.trim() === globalSaved.trim()}
                   onClick={() =>
                     setGlobal.mutate(globalValue, { onSuccess: () => setGlobalTouched(false) })
@@ -524,13 +555,27 @@ export default function SettingsPage() {
                 >
                   {setGlobal.isPending ? 'Saving…' : 'Save instructions'}
                 </Button>
+                {globalValue ? (
+                  <button
+                    type="button"
+                    onClick={() => { setGlobalTouched(true); setGlobalDraft('') }}
+                    className="min-h-11 px-2 text-[11px] font-extrabold text-ink-soft underline underline-offset-2 transition hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                ) : null}
                 <span className="text-[11px] font-semibold text-ink-soft">{globalValue.length}/4000</span>
                 {setGlobal.isSuccess && !globalTouched ? (
                   <span className="text-[11px] font-bold text-ink-soft">Saved ✓ — agents see it on their next project load</span>
                 ) : null}
               </div>
+              {globalValue.trim() === globalSaved.trim() && !setGlobal.isPending ? (
+                <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">No unsaved change. Edit the text to enable saving.</p>
+              ) : globalTouched ? (
+                <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">Unsaved change. Tap Save instructions to apply it everywhere.</p>
+              ) : null}
               {setGlobal.error ? (
-                <p className="mt-2 text-[11px] font-bold text-rose-700">
+                <p className="mt-2 text-[11px] font-bold text-rose-700 dark:text-rose-300">
                   {/global_instructions/.test(setGlobal.error instanceof Error ? setGlobal.error.message : '')
                     ? 'Saving needs a one-time database update — run migration 20261016000008_global_instructions.sql in Supabase.'
                     : 'Could not save. Try again.'}
@@ -555,10 +600,10 @@ export default function SettingsPage() {
             ) : projectList2.length === 0 ? (
               <p className="px-4 pb-4 text-xs font-semibold text-ink-soft">No projects yet.</p>
             ) : (
-              <div className="divide-y divide-white/50">
+              <div className="divide-y divide-black/5 dark:divide-white/10">
                 {projectList2.map((p, i) => (
                   <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/55 text-[11px] font-extrabold text-ink-soft">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/55 text-[11px] font-extrabold text-ink-soft dark:bg-white/10">
                       {i + 1}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -571,9 +616,10 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         aria-label={`Move ${p.name} up`}
+                        title={i === 0 ? 'Already first' : undefined}
                         disabled={i === 0}
                         onClick={() => moveProject(i, -1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/55 text-ink transition active:scale-95 disabled:opacity-30"
+                        className="flex h-11 w-11 items-center justify-center rounded-full bg-white/55 text-ink transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-white/10"
                       >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M18 15l-6-6-6 6" />
@@ -582,9 +628,10 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         aria-label={`Move ${p.name} down`}
+                        title={i === projectList2.length - 1 ? 'Already last' : undefined}
                         disabled={i === projectList2.length - 1}
                         onClick={() => moveProject(i, 1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/55 text-ink transition active:scale-95 disabled:opacity-30"
+                        className="flex h-11 w-11 items-center justify-center rounded-full bg-white/55 text-ink transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-white/10"
                       >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M6 9l6 6 6-6" />
@@ -598,7 +645,7 @@ export default function SettingsPage() {
             {reorderProjects.isPending ? (
               <p className="px-4 pb-3 text-[11px] font-bold text-ink-soft">Saving order…</p>
             ) : reorderError ? (
-              <p className="px-4 pb-3 text-[11px] font-bold text-rose-700">{reorderError}</p>
+              <p className="px-4 pb-3 text-[11px] font-bold text-rose-700 dark:text-rose-300">{reorderError}</p>
             ) : reorderProjects.isSuccess ? (
               <p className="px-4 pb-3 text-[11px] font-bold text-ink-soft">Order saved ✓</p>
             ) : null}
@@ -607,7 +654,7 @@ export default function SettingsPage() {
 
         {/* ── Delete published posts ── */}
         <section className="mt-7">
-          <div className="pg-glass overflow-hidden rounded-[22px] border border-rose-300/60">
+          <div className="pg-glass overflow-hidden rounded-[22px] border border-rose-400/50 dark:border-rose-400/30">
             <GroupTitle>Danger zone</GroupTitle>
             <div className="space-y-3 px-4 pb-4 pt-2">
               <div>
@@ -659,6 +706,9 @@ export default function SettingsPage() {
                     : 'Delete all published posts'}
               </Button>
 
+              {(publishedPostCount.data ?? 0) === 0 && !publishedPostCount.isPending && !publishedPostCount.error ? (
+                <p className="text-[11px] font-semibold text-ink-soft">Nothing to delete. The button enables when a post is marked Published.</p>
+              ) : null}
               {deletePublishedPosts.error ? (
                 <ErrorBox message="The delete request failed. Refresh the count before retrying to confirm what remains." />
               ) : null}
@@ -673,7 +723,7 @@ export default function SettingsPage() {
 
         {/* ── Voiceover provider ── */}
         <section className="mt-7">
-          <div className="pg-glass divide-y divide-white/50 overflow-hidden rounded-[22px]">
+          <div className="pg-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden rounded-[22px]">
             <GroupTitle>Voiceover</GroupTitle>
             <Row
               label="ElevenLabs voice"
@@ -723,10 +773,13 @@ export default function SettingsPage() {
                     (<code className="text-[11px]">{DEFAULT_VOICE_ID}</code>) — used for every film until you
                     pick another.
                   </p>
-                  <Button className="w-full" type="submit" disabled={!voiceKey.trim() || saveVoice.isPending}>
+                  <Button className="min-h-11 w-full" type="submit" title={!voiceKey.trim() ? 'Paste your ElevenLabs key first' : undefined} disabled={!voiceKey.trim() || saveVoice.isPending}>
                     {saveVoice.isPending ? 'Verifying with ElevenLabs…' : 'Save key securely'}
                   </Button>
                 </form>
+                {!voiceKey.trim() && !saveVoice.isPending ? (
+                  <p className="text-[11px] font-semibold text-ink-soft">Paste a key above to enable saving. It is verified, then stored encrypted.</p>
+                ) : null}
                 {saveVoice.error ? (
                   <ErrorBox
                     message={saveVoice.error instanceof Error ? saveVoice.error.message : 'Could not save'}
@@ -786,13 +839,14 @@ export default function SettingsPage() {
                                   type="button"
                                   disabled={switchVoice.isPending || active}
                                   onClick={() => switchVoice.mutate(v.voice_id)}
-                                  className={`rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                                  title={active ? 'Current voice' : undefined}
+                                  className={`min-h-11 rounded-full border px-3 text-[11px] font-bold transition disabled:cursor-default ${
                                     active
                                       ? 'border-ink bg-ink text-cream'
-                                      : 'border-white/70 bg-white/45 text-ink hover:bg-white/70'
+                                      : 'border-black/10 bg-white/45 text-ink hover:bg-white/70 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10'
                                   }`}
                                 >
-                                  {active ? '✓ ' : ''}
+                                  {active ? '✓ Current · ' : ''}
                                   {v.name}
                                 </button>
                               )
@@ -832,7 +886,7 @@ export default function SettingsPage() {
 
         {/* ── AI connections ── */}
         <section className="mt-7">
-          <div className="pg-glass divide-y divide-white/50 overflow-hidden rounded-[22px]">
+          <div className="pg-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden rounded-[22px]">
             <GroupTitle>AI</GroupTitle>
             <Row
               label="Copy for your agent"
@@ -870,6 +924,9 @@ export default function SettingsPage() {
                         ? 'Copy again'
                         : 'Create key & copy for my agent'}
                 </Button>
+                {!user ? (
+                  <p className="text-[11px] font-semibold text-ink-soft">Sign in again to create an agent key.</p>
+                ) : null}
                 {createKey.error ? (
                   <ErrorBox
                     message={createKey.error instanceof Error ? createKey.error.message : 'Failed to create key'}
@@ -884,7 +941,7 @@ export default function SettingsPage() {
                     </p>
                     <button
                       type="button"
-                      className="text-xs font-bold text-ink underline underline-offset-2 disabled:opacity-50"
+                      className="min-h-11 px-1 text-xs font-bold text-ink underline underline-offset-2 disabled:opacity-50"
                       disabled={createKey.isPending || !user}
                       onClick={() => {
                         if (!user) return
@@ -962,22 +1019,22 @@ export default function SettingsPage() {
                 ) : null}
 
                 {freshKey ? (
-                  <div className="rounded-[16px] border border-emerald-300/70 bg-emerald-100/60 p-3">
-                    <p className="text-xs font-bold text-emerald-800">
+                  <div className="rounded-[16px] border border-emerald-400/50 bg-emerald-100/60 p-3 dark:bg-emerald-500/10">
+                    <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                       Copy this key now — it will not be shown again:
                     </p>
-                    <code className="mt-1 block text-xs font-semibold break-all text-emerald-900">
+                    <code className="mt-1 block text-xs font-semibold break-all text-emerald-950 dark:text-emerald-100">
                       {freshKey}
                     </code>
                     <span className="mt-2 flex flex-wrap gap-2">
                       <Button
                         variant="ghost"
-                        className="px-2.5 py-1 text-xs"
+                        className="min-h-11 px-3 text-xs"
                         onClick={() => void applyKeyToAgentPack(freshKey)}
                       >
                         Copy agent setup with this key
                       </Button>
-                      <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setFreshKey(null)}>
+                      <Button variant="ghost" className="min-h-11 px-3 text-xs" onClick={() => setFreshKey(null)}>
                         I saved it — hide
                       </Button>
                     </span>
@@ -993,7 +1050,7 @@ export default function SettingsPage() {
                 ) : (
                   <ul className="space-y-2">
                     {(keys.data ?? []).map((k) => (
-                      <li key={k.id} className="flex items-center justify-between gap-3 rounded-[16px] bg-white/45 px-3.5 py-2.5">
+                      <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] bg-white/45 px-3.5 py-2 dark:bg-white/5">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-ink">
                             {k.name}{' '}
@@ -1005,13 +1062,13 @@ export default function SettingsPage() {
                           </p>
                         </div>
                         {k.revoked_at ? (
-                          <span className="shrink-0 rounded-full bg-white/60 px-2 py-0.5 text-xs font-bold text-ink-soft">
+                          <span className="shrink-0 rounded-full bg-white/60 px-2 py-0.5 text-xs font-bold text-ink-soft dark:bg-white/10">
                             revoked
                           </span>
                         ) : (
                           <Button
                             variant="danger"
-                            className="shrink-0 px-2.5 py-1 text-xs"
+                            className="min-h-11 shrink-0 px-3 text-xs"
                             disabled={revokeKey.isPending}
                             onClick={() => {
                               if (window.confirm(`Revoke “${k.name}”? Agents using it stop working immediately.`)) {
@@ -1038,7 +1095,7 @@ export default function SettingsPage() {
                               deleteKey.mutate(k.id)
                             }
                           }}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/75 bg-white/55 text-ink-soft transition hover:bg-white/80 hover:text-rose-600 active:scale-95 disabled:opacity-50"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white/55 text-ink-soft transition hover:bg-white/80 hover:text-rose-600 active:scale-95 disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10"
                         >
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v7M14 10v7" />
@@ -1116,7 +1173,7 @@ export default function SettingsPage() {
 
         {/* ── Activity ── */}
         <section className="mt-7">
-          <div className="pg-glass divide-y divide-white/40 overflow-hidden rounded-[22px]">
+          <div className="pg-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden rounded-[22px]">
             <GroupTitle>Activity</GroupTitle>
             {activity.isPending ? (
               <div className="p-4">

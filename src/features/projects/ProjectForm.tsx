@@ -52,6 +52,7 @@ function CsvInput({
   const [text, setText] = useState(() => listToCsv(value))
   return (
     <Input
+      className="min-h-11"
       value={text}
       onChange={(e) => {
         setText(e.target.value)
@@ -182,10 +183,10 @@ function LogoAssetsField({
                 <button
                   type="button"
                   aria-label="Remove"
-                  className="absolute top-1 right-1 rounded-full bg-ink/75 px-1.5 text-[10px] leading-4 text-white"
+                  className="absolute top-0 right-0 flex h-11 w-11 items-start justify-end rounded-full p-1"
                   onClick={() => onRemove(i)}
                 >
-                  ✕
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink/75 text-[10px] leading-4 text-white">✕</span>
                 </button>
               </div>
             ))}
@@ -265,13 +266,18 @@ export default function ProjectForm({
               key={label}
               type="button"
               aria-label={label}
+              aria-current={i === step ? 'step' : undefined}
               onClick={() => setStep(i)}
-              className={`h-2 flex-1 rounded-full transition ${
-                i <= step
-                  ? 'bg-butter shadow-[0_4px_12px_rgba(242,193,78,0.5)]'
-                  : 'bg-white/55'
-              }`}
-            />
+              className="flex min-h-11 flex-1 items-center"
+            >
+              <span
+                className={`h-2 w-full rounded-full transition ${
+                  i <= step
+                    ? 'bg-butter shadow-[0_4px_12px_rgba(242,193,78,0.5)]'
+                    : 'bg-white/55'
+                }`}
+              />
+            </button>
           ))}
         </div>
         <p className="mt-2 text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
@@ -298,6 +304,7 @@ export default function ProjectForm({
           </div>
           <Field label="Project name">
             <Input
+              className="min-h-11"
               value={draft.name}
               onChange={(e) => set({ name: e.target.value })}
               placeholder="My DeFi Protocol"
@@ -306,6 +313,7 @@ export default function ProjectForm({
           <div className="grid grid-cols-2 gap-3">
             <Field label="X username">
               <Input
+                className="min-h-11"
                 value={draft.xUsername}
                 onChange={(e) => set({ xUsername: e.target.value })}
                 placeholder="myprotocol"
@@ -313,6 +321,7 @@ export default function ProjectForm({
             </Field>
             <Field label="Website">
               <Input
+                className="min-h-11"
                 type="url"
                 value={draft.websiteUrl}
                 onChange={(e) => set({ websiteUrl: e.target.value })}
@@ -371,6 +380,8 @@ export default function ProjectForm({
                   <Button
                     type="button"
                     variant="ghost"
+                    aria-label="Remove sample post"
+                    className="min-h-11 min-w-11 shrink-0"
                     onClick={() => set({ samplePosts: draft.samplePosts.filter((_, j) => j !== i) })}
                   >
                     ✕
@@ -380,6 +391,7 @@ export default function ProjectForm({
               <Button
                 type="button"
                 variant="ghost"
+                className="min-h-11"
                 onClick={() => set({ samplePosts: [...draft.samplePosts, ''] })}
               >
                 + Add sample
@@ -401,6 +413,7 @@ export default function ProjectForm({
 
           <Field label="Caption style">
             <Select
+              className="min-h-11"
               value={draft.captionPreset}
               onChange={(e) => set({ captionPreset: e.target.value as CaptionPreset })}
             >
@@ -441,6 +454,7 @@ export default function ProjectForm({
                 <div key={i} className="flex items-center gap-2">
                   <div className="w-[84px] shrink-0">
                     <Input
+                      className="min-h-11"
                       value={link.label}
                       onChange={(e) => {
                         const next = [...links]
@@ -451,7 +465,7 @@ export default function ProjectForm({
                     />
                   </div>
                   <Input
-                    className="min-w-0 flex-1"
+                    className="min-h-11 min-w-0 flex-1"
                     inputMode="url"
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -468,7 +482,7 @@ export default function ProjectForm({
                     type="button"
                     aria-label="Remove link"
                     onClick={() => setLinks(links.filter((_, j) => j !== i))}
-                    className="pg-glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-ink-soft transition active:scale-95"
+                    className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-ink-soft transition active:scale-95"
                   >
                     ✕
                   </button>
@@ -477,6 +491,7 @@ export default function ProjectForm({
               <Button
                 type="button"
                 variant="ghost"
+                className="min-h-11"
                 onClick={() => setLinks([...links, { label: '', url: '' }])}
               >
                 + Add link
@@ -489,19 +504,28 @@ export default function ProjectForm({
       {/* footer */}
       <div className="sticky bottom-0 -mx-6 -mb-2 flex gap-3 border-t border-white/70 bg-[#f4f2fb] px-6 pt-4 pb-2">
         {step > 0 ? (
-          <Button type="button" variant="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
+          <Button type="button" variant="ghost" className="min-h-11" onClick={() => setStep(step - 1)} disabled={busy}>
             Back
           </Button>
         ) : (
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          <Button type="button" variant="ghost" className="min-h-11" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
         )}
         <Button
           type="submit"
           disabled={busy || (step === STEPS.length - 1 && !draft.name.trim())}
-          className="flex-1"
+          aria-busy={busy}
+          title={
+            step === STEPS.length - 1 && !draft.name.trim()
+              ? 'Add a project name in step 1 first'
+              : undefined
+          }
+          className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap"
         >
+          {busy ? (
+            <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          ) : null}
           {busy
             ? 'Saving…'
             : step < STEPS.length - 1

@@ -135,6 +135,9 @@ export default function DashboardPage() {
   const summaries = useQuery({
     queryKey: ['post-summaries'],
     enabled: !!supabase,
+    // Draft/approved/artwork counts must not lag behind edits made on
+    // other screens (bulk actions, editor deletes) inside staleTime.
+    refetchOnMount: 'always',
     queryFn: async (): Promise<PostSummary[]> => {
       const { data, error } = await supabase!
         .from('posts')
@@ -169,6 +172,8 @@ export default function DashboardPage() {
     createProject.mutate(input, {
       onSuccess: (project) => {
         setCreating(false)
+        // A status filter would hide the brand-new (empty) project.
+        setFilter('all')
         void applyNewAssets(project.id, input)
           .catch((err: unknown) =>
             window.alert(err instanceof Error ? err.message : 'asset upload failed'),
@@ -233,7 +238,7 @@ export default function DashboardPage() {
               disabled={copyingAgent}
               title="One click to create key and copy setup for your AI agent"
               className={cn(
-                'pg-glass flex h-11 items-center gap-1.5 sm:gap-2 rounded-full px-3 text-xs font-black transition active:scale-95 shadow-xs shrink-0',
+                'pg-glass flex h-11 min-w-11 items-center justify-center gap-1.5 sm:min-w-[11.5rem] sm:gap-2 rounded-full px-3 text-xs font-black whitespace-nowrap transition active:scale-95 shadow-xs shrink-0 disabled:opacity-60',
                 agentCopied
                   ? 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 ring-1 ring-emerald-500/50'
                   : 'text-ink hover:bg-white/80 dark:hover:bg-white/10 ring-1 ring-black/5',
@@ -241,7 +246,7 @@ export default function DashboardPage() {
             >
               {copyingAgent ? (
                 <>
-                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
                   <span className="hidden sm:inline">Creating…</span>
                 </>
               ) : agentCopied ? (
@@ -262,7 +267,7 @@ export default function DashboardPage() {
               type="button"
               aria-label="Your profile"
               onClick={() => navigate('/profile')}
-              className="transition active:scale-95 shrink-0"
+              className="flex h-11 w-11 shrink-0 items-center justify-center transition active:scale-95"
             >
               <UserAvatar user={user} />
             </button>
@@ -279,7 +284,7 @@ export default function DashboardPage() {
             <button
               key={f.id}
               type="button"
-              className={`flex-1 rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
                 filter === f.id
                   ? 'bg-butter text-ink shadow-[0_2px_10px_rgba(251,193,60,0.45)]'
                   : 'text-ink-soft'
@@ -320,7 +325,7 @@ export default function DashboardPage() {
                   : 'No project has posts in that state yet.'}
               </p>
               {filter === 'all' ? (
-                <Button className="mt-5" onClick={() => setCreating(true)}>
+                <Button className="mt-5 min-h-11" onClick={() => setCreating(true)}>
                   + New project
                 </Button>
               ) : null}
@@ -339,7 +344,7 @@ export default function DashboardPage() {
                     postCount={projectPosts.length}
                     draftCount={counts.drafts}
                     approvedCount={counts.approved}
-                    statusTab={filter === 'all' ? 'approved' : filter}
+                    statusTab={filter}
                   />
                 )
               })}
@@ -357,7 +362,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 aria-label="Close"
-                className="pg-glass flex h-10 w-10 items-center justify-center rounded-full text-ink"
+                className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
                 onClick={() => setCreating(false)}
               >
                 ✕

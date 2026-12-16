@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { exportProject, importBundle, parseImportJson } from '../lib/export'
 import { findExactDuplicate } from '../lib/dedupe'
 import { projectBlacklist } from '../lib/blacklist'
@@ -40,9 +41,9 @@ import { cn } from '../lib/cn'
 const CATEGORIES: Array<PostCategory | ''> = ['', ...(Object.keys(CATEGORY_LABELS) as PostCategory[])]
 
 /**
- * Status tabs across the top of the posts list. Approved leads on purpose:
- * the common flow is open a project, pick an approved post, and send it out,
- * so that is the tab a project opens on.
+ * Status tabs across the top of the posts list. A project opens on All:
+ * opening filtered to Approved hid drafts and read as "my drafts are gone".
+ * An explicit ?status= link still lands on that tab.
  */
 const STATUS_TABS = [
   { id: 'all', label: 'All' },
@@ -52,7 +53,7 @@ const STATUS_TABS = [
 ] as const
 type StatusTab = (typeof STATUS_TABS)[number]['id']
 
-const DEFAULT_STATUS_TAB: StatusTab = 'approved'
+const DEFAULT_STATUS_TAB: StatusTab = 'all'
 const isStatusTab = (v: string | null): v is StatusTab => STATUS_TABS.some((t) => t.id === v)
 
 function SectionTitle({ icon, title, tint }: { icon: ReactNode; title: string; tint: string }) {
@@ -76,6 +77,17 @@ const ICON_STROKE = {
 } as const
 
 type Tab = 'about' | 'posts' | 'artworks' | 'media'
+
+/** Fixed-size in-button spinner. The shared <Spinner/> is a full-width
+ *  py-12 block; inside a button it ballooned the whole bulk bar. */
+function ButtonSpinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+    />
+  )
+}
 
 export default function ProjectDetailPage() {
   const { id = '' } = useParams()
@@ -111,6 +123,15 @@ export default function ProjectDetailPage() {
   const createJob = useCreateAgentJob()
   const cancelJob = useCancelAgentJob()
   const [jobNotice, setJobNotice] = useState<string | null>(null)
+  const [dismissedJobs, setDismissedJobs] = useState<Set<string>>(new Set())
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const qc = useQueryClient()
+  /** Post mutations in features/posts only invalidate ['posts']; the
+   *  dashboard counts live in ['post-summaries'] and lagged behind. */
+  const invalidateCounts = () => {
+    void qc.invalidateQueries({ queryKey: ['post-summaries'] })
+    void qc.invalidateQueries({ queryKey: ['posts'] })
+  }
 
   const filters: PostFilters = {
     projectId: id,
@@ -125,6 +146,25 @@ export default function ProjectDetailPage() {
   const posts = usePosts(filters)
   const artworkQuery = usePosts({ projectId: id, type: 'artwork' })
   const artworks = artworkQuery.data ?? []
+  // Cancelled jobs leave the banner at once (the cancel mutation is
+  // optimistic); finished ones stay until dismissed with their ✕.
+  const visibleJobs = (agentJobs.data ?? []).filter(
+    (j) => j.status !== 'cancelled' && !dismissedJobs.has(j.id),
+  )
+  // A finished agent job changed drafts behind our back: refresh the
+  // list and the dashboard counts once per completed job.
+  const seenDoneJobs = useRef<Set<string>>(new Set())
+  const doneJobIds = (agentJobs.data ?? [])
+    .filter((j) => j.status === 'done')
+    .map((j) => j.id)
+    .join(',')
+  useEffect(() => {
+    const fresh = doneJobIds.split(',').filter((id) => id && !seenDoneJobs.current.has(id))
+    if (!fresh.length) return
+    for (const id of fresh) seenDoneJobs.current.add(id)
+    invalidateCounts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneJobIds])
 
   const visiblePosts = posts.data ?? []
   const visibleIds = visiblePosts.map((p) => p.id)
@@ -137,6 +177,7 @@ export default function ProjectDetailPage() {
   const selectedAllPublished =
     selectedPosts.length > 0 && selectedPosts.every((p) => p.status === 'published')
   const busyBulk = bulkStatus.isPending || bulkDelete.isPending
+  const busyAnyBulk = busyBulk || createJob.isPending
   const bulkError = bulkStatus.error ?? bulkDelete.error
 
   // keep the "N selected" count truthful: drop ids that left the current list
@@ -163,6 +204,7 @@ export default function ProjectDetailPage() {
     if (targets.length === 0) return
     try {
       await bulkStatus.mutateAsync({ posts: targets, status })
+      invalidateCounts()
       // the selection is deliberately kept: approving a batch and then
       // publishing the same batch should not need a second round of tapping.
       // Rows that a status filter now hides prune themselves out.
@@ -180,6 +222,7 @@ export default function ProjectDetailPage() {
     if (!next) return
     try {
       await bulkStatus.mutateAsync({ posts: [post], status: next })
+      invalidateCounts()
     } catch {
       /* surfaced via bulkError */
     }
@@ -190,6 +233,7 @@ export default function ProjectDetailPage() {
     if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return
     try {
       await bulkDelete.mutateAsync([post.id])
+      invalidateCounts()
     } catch {
       /* surfaced via bulkError */
     }
@@ -222,6 +266,7 @@ export default function ProjectDetailPage() {
     if (!window.confirm(`Archive ${targets.length} post${targets.length === 1 ? '' : 's'}? You can find them later with the All filter.`)) return
     try {
       await bulkStatus.mutateAsync({ posts: targets, status: 'archived' })
+      invalidateCounts()
       setSelected(new Set())
     } catch {
       /* surfaced via bulkError */
@@ -234,6 +279,7 @@ export default function ProjectDetailPage() {
     if (!window.confirm(`Delete ${n} post${n === 1 ? '' : 's'}? This cannot be undone.`)) return
     try {
       await bulkDelete.mutateAsync(selectedPosts.map((p) => p.id))
+      invalidateCounts()
       setSelected(new Set())
     } catch {
       /* surfaced via bulkError */
@@ -267,7 +313,7 @@ export default function ProjectDetailPage() {
       <div className="pg-shell">
         <div className="mx-auto max-w-[440px] px-5 pt-10">
           <h1 className="pg-title text-2xl text-ink">Project not found</h1>
-          <Link to="/dashboard" className="mt-4 inline-block text-sm font-bold text-ink underline underline-offset-2">
+          <Link to="/dashboard" className="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-ink underline underline-offset-2">
             ← Back to dashboard
           </Link>
         </div>
@@ -281,17 +327,32 @@ export default function ProjectDetailPage() {
     updateProject.mutate(input, {
       onSuccess: () => {
         setEditing(false)
-        void applyNewAssets(p.id, input).catch((err: unknown) =>
-          window.alert(err instanceof Error ? err.message : 'asset upload failed'),
-        )
+        // New logo/assets land after the save; refresh the caches they
+        // change or the header/dashboard keep the old logo.
+        void applyNewAssets(p.id, input)
+          .catch((err: unknown) =>
+            window.alert(err instanceof Error ? err.message : 'asset upload failed'),
+          )
+          .finally(() => {
+            void qc.invalidateQueries({ queryKey: ['projects'] })
+            void qc.invalidateQueries({ queryKey: ['assets'] })
+            void qc.invalidateQueries({ queryKey: ['all-assets-by-project'] })
+          })
       },
     })
   }
 
+  // Inline two-step confirm, not window.confirm: the native dialog is
+  // unreliable in installed/mobile webviews and a swallowed failure
+  // read as "Delete does nothing". Errors render in the sheet below.
   const handleDelete = () => {
-    if (!window.confirm(`Delete “${p.name}” and everything in it? This cannot be undone.`)) return
+    if (deleteProject.isPending) return
     deleteProject.mutate(p.id, {
-      onSuccess: () => navigate('/dashboard', { replace: true }),
+      onSuccess: () => {
+        setEditing(false)
+        setConfirmDelete(false)
+        navigate('/dashboard', { replace: true })
+      },
     })
   }
 
@@ -317,6 +378,7 @@ export default function ProjectDetailPage() {
         async (hash) => (await findExactDuplicate(hash)) !== null,
       )
       void posts.refetch()
+      invalidateCounts()
       window.alert(
         `Imported ${result.imported} post${result.imported === 1 ? '' : 's'}` +
           (result.skippedDuplicates ? `, skipped ${result.skippedDuplicates} exact duplicate${result.skippedDuplicates === 1 ? '' : 's'}` : '') +
@@ -332,7 +394,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-6 pb-32">
+      <div className={cn('mx-auto max-w-[440px] px-5 pt-6', tab === 'posts' ? 'pb-32' : 'pb-16')}>
         {/* ── header ── */}
         <header className="flex items-center gap-3">
           <button
@@ -347,7 +409,7 @@ export default function ProjectDetailPage() {
           </button>
           <ProjectLogo r2Key={p.logo?.r2_key} />
           <div className="min-w-0 flex-1">
-            <h1 className="pg-title truncate text-2xl text-ink">{p.name}</h1>
+            <h1 title={p.name} className="pg-title line-clamp-2 text-2xl leading-tight break-words text-ink">{p.name}</h1>
             {p.x_username ? (
               <p className="truncate text-xs font-bold text-ink-soft">@{p.x_username}</p>
             ) : (
@@ -357,7 +419,7 @@ export default function ProjectDetailPage() {
           <button
             type="button"
             aria-label="Edit project"
-            onClick={() => setEditing(true)}
+            onClick={() => { setConfirmDelete(false); deleteProject.reset(); setEditing(true) }}
             className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -373,7 +435,7 @@ export default function ProjectDetailPage() {
               <button
                 key={id2}
                 type="button"
-                className={`flex-1 rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
+                className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
                   tab === id2
                     ? 'bg-butter text-ink shadow-[0_2px_10px_rgba(251,193,60,0.45)]'
                     : 'text-ink-soft'
@@ -517,7 +579,7 @@ export default function ProjectDetailPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search posts…"
-                className="min-w-0 flex-1"
+                className="min-h-11 min-w-0 flex-1"
               />
               <button
                 type="button"
@@ -565,7 +627,7 @@ export default function ProjectDetailPage() {
                           setMenuOpen(false)
                           void handleExport('md')
                         }}
-                        className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:opacity-50"
+                        className="flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:pointer-events-none disabled:opacity-40"
                       >
                         Export .md
                       </button>
@@ -576,7 +638,7 @@ export default function ProjectDetailPage() {
                           setMenuOpen(false)
                           void handleExport('json')
                         }}
-                        className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:opacity-50"
+                        className="flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:pointer-events-none disabled:opacity-40"
                       >
                         Export .json
                       </button>
@@ -587,7 +649,7 @@ export default function ProjectDetailPage() {
                           setMenuOpen(false)
                           importInputRef.current?.click()
                         }}
-                        className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:opacity-50"
+                        className="flex min-h-11 w-full items-center rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-white/70 disabled:pointer-events-none disabled:opacity-40"
                       >
                         Import
                       </button>
@@ -609,7 +671,7 @@ export default function ProjectDetailPage() {
                   role="tab"
                   aria-selected={statusTab === t.id}
                   onClick={() => setStatusTab(t.id)}
-                  className={`flex-1 rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
+                  className={`flex min-h-11 flex-1 items-center justify-center rounded-full px-1 py-2 text-[13px] font-extrabold transition ${
                     statusTab === t.id
                       ? 'bg-butter text-ink shadow-[0_2px_10px_rgba(251,193,60,0.45)]'
                       : 'text-ink-soft'
@@ -622,7 +684,7 @@ export default function ProjectDetailPage() {
 
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
-                <Select value={category} onChange={(e) => setCategory(e.target.value as PostCategory | '')}>
+                <Select className="min-h-11" value={category} onChange={(e) => setCategory(e.target.value as PostCategory | '')}>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
                       {c ? CATEGORY_LABELS[c] : 'Category'}
@@ -631,7 +693,7 @@ export default function ProjectDetailPage() {
                 </Select>
               </div>
               <div className="min-w-0 flex-1">
-                <Select value={type} onChange={(e) => setType(e.target.value as PostType | '')}>
+                <Select className="min-h-11" value={type} onChange={(e) => setType(e.target.value as PostType | '')}>
                   {(['', ...POST_TYPES] as Array<PostType | ''>).map((t) => (
                     <option key={t || 'any'} value={t}>
                       {t ? POST_TYPE_LABEL[t] : 'Any type'}
@@ -653,16 +715,18 @@ export default function ProjectDetailPage() {
                       type="button"
                       aria-label={allVisibleSelected ? 'Deselect all posts' : 'Select all posts'}
                       onClick={() => setSelected(allVisibleSelected ? new Set<string>() : new Set(visibleIds))}
-                      className="rounded-full border border-white/75 bg-white/55 px-3 py-1.5 text-[12px] font-bold text-ink transition hover:bg-white/75 active:scale-95"
+                      disabled={busyAnyBulk || visibleIds.length === 0}
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/75 bg-white/55 px-3 py-1.5 text-[12px] font-bold text-ink transition hover:bg-white/75 active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                     >
                       {allVisibleSelected ? 'None' : 'All'}
                     </button>
                     <button
                       type="button"
                       aria-label="Clear selection"
+                      title={selectedPosts.length === 0 ? 'Nothing selected to clear' : 'Clear selection'}
                       onClick={() => setSelected(new Set())}
-                      disabled={selectedPosts.length === 0}
-                      className="flex h-8 w-8 items-center justify-center rounded-full border border-white/75 bg-white/55 text-ink transition hover:bg-white/75 active:scale-95"
+                      disabled={busyAnyBulk || selectedPosts.length === 0}
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-white/75 bg-white/55 text-ink transition hover:bg-white/75 active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                     >
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M18 6L6 18M6 6l12 12" />
@@ -673,11 +737,11 @@ export default function ProjectDetailPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={busyBulk || approveCount === 0}
+                    disabled={busyAnyBulk || approveCount === 0}
                     onClick={() => void runBulkStatus('approved')}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-2 py-2.5 text-[13px] font-bold text-white transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap bg-ink px-2 py-2.5 text-[13px] font-bold text-white transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {busyBulk && bulkStatus.variables?.status === 'approved' ? <Spinner /> : null}
+                    {busyBulk && bulkStatus.variables?.status === 'approved' ? <ButtonSpinner /> : null}
                     {selectedAllPublished
                       ? `To Approved ${approveCount}`
                       : approveCount > 0
@@ -686,56 +750,57 @@ export default function ProjectDetailPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={busyBulk || publishCount === 0}
+                    disabled={busyAnyBulk || publishCount === 0}
                     onClick={() => void runBulkStatus('published')}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-butter px-2 py-2.5 text-[13px] font-bold text-ink shadow-[0_10px_24px_rgba(242,193,78,0.42)] transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap bg-butter px-2 py-2.5 text-[13px] font-bold text-ink shadow-[0_10px_24px_rgba(242,193,78,0.42)] transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {busyBulk && bulkStatus.variables?.status === 'published' ? <Spinner /> : null}
+                    {busyBulk && bulkStatus.variables?.status === 'published' ? <ButtonSpinner /> : null}
                     {publishCount > 0 ? `Publish ${publishCount}` : 'Publish'}
                   </button>
                   <button
                     type="button"
-                    disabled={selectedPosts.length === 0}
+                    disabled={busyAnyBulk || selectedPosts.length === 0}
                     onClick={() => setSharePostsOpen(true)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {`Send ${selectedPosts.length || ''}`}
+                    {selectedPosts.length > 0 ? `Send ${selectedPosts.length}` : 'Send'}
                   </button>
                   <button
                     type="button"
-                    disabled={busyBulk || selectedPosts.length === 0}
+                    disabled={busyAnyBulk || selectedPosts.length === 0}
                     onClick={() => void runBulkDelete()}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-rose-300/70 bg-rose-soft/60 px-2 py-2.5 text-[13px] font-bold text-rose-700 transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap border border-rose-300/70 bg-rose-soft/60 px-2 py-2.5 text-[13px] font-bold text-rose-700 transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {bulkDelete.isPending ? <Spinner /> : null}
-                    {`Delete ${selectedPosts.length}`}
+                    {bulkDelete.isPending ? <ButtonSpinner /> : null}
+                    {selectedPosts.length > 0 ? `Delete ${selectedPosts.length}` : 'Delete'}
                   </button>
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={createJob.isPending || selectedPosts.length === 0}
+                    disabled={busyAnyBulk || selectedPosts.length === 0}
                     onClick={() => void runAgentJob('expand_caption')}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {createJob.isPending && createJob.variables?.type === 'expand_caption' ? <Spinner /> : null}
+                    {createJob.isPending && createJob.variables?.type === 'expand_caption' ? <ButtonSpinner /> : null}
                     Expand captions
                   </button>
                   <button
                     type="button"
-                    disabled={createJob.isPending || selectedPosts.length === 0}
+                    disabled={busyAnyBulk || selectedPosts.length === 0}
                     onClick={() => void runAgentJob('regenerate_image')}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
-                    {createJob.isPending && createJob.variables?.type === 'regenerate_image' ? <Spinner /> : null}
+                    {createJob.isPending && createJob.variables?.type === 'regenerate_image' ? <ButtonSpinner /> : null}
                     Regenerate images
                   </button>
                   <button
                     type="button"
-                    disabled={busyBulk || selectedPosts.length === 0}
+                    disabled={busyAnyBulk || selectedPosts.length === 0}
                     onClick={() => void runBulkArchive()}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full whitespace-nowrap border border-white/75 bg-white/55 px-2 py-2.5 text-[13px] font-bold text-ink transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
                   >
+                    {busyBulk && bulkStatus.variables?.status === 'archived' ? <ButtonSpinner /> : null}
                     Archive
                   </button>
                 </div>
@@ -743,7 +808,17 @@ export default function ProjectDetailPage() {
                   Expand and Regenerate queue a job for your connected agent. PostGen stores it, the agent does the work and reports back here.
                 </p>
                 {jobNotice ? (
-                  <p className="rounded-[14px] bg-mint/50 px-3 py-2 text-[12px] font-bold text-ink">{jobNotice}</p>
+                  <div className="flex items-center gap-2 rounded-[14px] bg-mint/50 py-1 pr-1 pl-3">
+                    <p className="min-w-0 flex-1 text-[12px] font-bold text-ink">{jobNotice}</p>
+                    <button
+                      type="button"
+                      aria-label="Dismiss job notice"
+                      onClick={() => setJobNotice(null)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 ) : null}
                 {bulkError ? (
                   <p className="px-1 text-[12px] font-bold text-rose-700">
@@ -782,16 +857,16 @@ export default function ProjectDetailPage() {
               />
             ) : null}
 
-            {(agentJobs.data ?? []).length > 0 ? (
+            {visibleJobs.length > 0 ? (
               <section className="pg-glass rounded-[22px] p-3.5" aria-label="Agent jobs">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-[13px] font-extrabold text-ink">Agent jobs</h2>
                   <span className="text-[11px] font-bold text-ink-soft">
-                    {(agentJobs.data ?? []).filter((j) => j.status === 'pending' || j.status === 'running').length} active
+                    {visibleJobs.filter((j) => j.status === 'pending' || j.status === 'running').length} active
                   </span>
                 </div>
                 <div className="mt-2 space-y-1.5">
-                  {(agentJobs.data ?? []).slice(0, 5).map((job) => (
+                  {visibleJobs.slice(0, 5).map((job) => (
                     <div key={job.id} className="flex items-center gap-2 rounded-[16px] bg-white/55 px-3 py-2">
                       <span
                         className={cn(
@@ -828,15 +903,35 @@ export default function ProjectDetailPage() {
                         <button
                           type="button"
                           disabled={cancelJob.isPending}
+                          aria-busy={cancelJob.isPending && cancelJob.variables === job.id}
                           onClick={() => cancelJob.mutate(job.id)}
-                          className="shrink-0 rounded-full border border-rose-300/70 bg-rose-soft/60 px-2.5 py-1 text-[11px] font-extrabold text-rose-700 transition active:scale-95 disabled:opacity-40"
+                          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-rose-300/70 bg-rose-soft/60 px-3 py-1 text-[11px] font-extrabold whitespace-nowrap text-rose-700 transition active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                         >
+                          {cancelJob.isPending && cancelJob.variables === job.id ? <ButtonSpinner /> : null}
                           Cancel
+                        </button>
+                      ) : job.status === 'done' || job.status === 'failed' ? (
+                        <button
+                          type="button"
+                          aria-label="Dismiss finished job"
+                          onClick={() =>
+                            setDismissedJobs((prev) => new Set(prev).add(job.id))
+                          }
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition active:scale-95"
+                        >
+                          ✕
                         </button>
                       ) : null}
                     </div>
                   ))}
                 </div>
+                {cancelJob.error ? (
+                  <p className="px-1 pt-2 text-[12px] font-bold text-rose-700">
+                    {cancelJob.error instanceof Error
+                      ? cancelJob.error.message
+                      : 'Could not cancel that job.'}
+                  </p>
+                ) : null}
               </section>
             ) : null}
 
@@ -853,10 +948,20 @@ export default function ProjectDetailPage() {
                 <p className="text-sm font-semibold text-ink-soft">
                   {search || statusTab !== 'all' || category || type ? 'No posts match these filters.' : 'No posts yet.'}
                 </p>
-                {!search && statusTab === 'all' && !category && !type ? (
-                  <Button className="mt-4" onClick={() => navigate(`/projects/${p.id}/posts/new`)}>
-                    + New post
-                  </Button>
+                {/* No CTA here: the sticky New post button below is the one. */}
+                {search || statusTab !== 'all' || category || type ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('')
+                      setStatusTab('all')
+                      setCategory('')
+                      setType('')
+                    }}
+                    className="mt-2 inline-flex min-h-11 items-center px-3 text-[13px] font-extrabold text-ink underline underline-offset-2"
+                  >
+                    Clear filters
+                  </button>
                 ) : null}
               </div>
             ) : (
@@ -897,12 +1002,14 @@ export default function ProjectDetailPage() {
               <p className="min-w-0 flex-1 text-[13px] font-bold text-ink-soft">
                 {artworks.length} artwork{artworks.length === 1 ? '' : 's'} in this project
               </p>
-              <Link
-                to={`/artworks?project=${p.id}`}
-                className="shrink-0 rounded-full bg-ink px-3.5 py-2 text-[12px] font-bold text-white transition active:scale-95"
-              >
-                + New artwork
-              </Link>
+              {artworks.length > 0 ? (
+                <Link
+                  to={`/artworks?project=${p.id}`}
+                  className="flex min-h-11 shrink-0 items-center rounded-full bg-ink px-3.5 py-2 text-[12px] font-bold text-white transition active:scale-95"
+                >
+                  + New artwork
+                </Link>
+              ) : null}
             </div>
             {artworkQuery.isPending ? (
               <div className="space-y-2.5">
@@ -916,9 +1023,9 @@ export default function ProjectDetailPage() {
                 <p className="text-sm font-semibold text-ink-soft">No artworks yet for this project.</p>
                 <Link
                   to={`/artworks?project=${p.id}`}
-                  className="mt-4 inline-block rounded-full bg-ink px-4 py-2.5 text-[13px] font-bold text-white"
+                  className="mt-4 inline-flex min-h-11 items-center rounded-full bg-ink px-4 py-2.5 text-[13px] font-bold text-white transition active:scale-95"
                 >
-                  Create artwork
+                  + New artwork
                 </Link>
               </div>
             ) : (
@@ -931,7 +1038,7 @@ export default function ProjectDetailPage() {
                   >
                     <PostCover cover={artwork.cover} logo={p.logo} className="w-full" />
                     <div className="p-2.5">
-                      <p className="truncate text-[13px] font-bold text-ink">
+                      <p className="line-clamp-2 text-[13px] leading-snug font-bold break-words text-ink">
                         {artwork.title || artwork.content_text || 'Untitled artwork'}
                       </p>
                       <p className="mt-0.5 text-[11px] font-bold text-ink-soft">
@@ -953,7 +1060,9 @@ export default function ProjectDetailPage() {
         ) : null}
       </div>
 
-      {/* ── floating new post ── */}
+      {/* ── floating new post: posts tab only. On Artworks/Media/About it
+            was the wrong action floating over the wrong screen. ── */}
+      {tab === 'posts' ? (
       <div
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pt-8 pb-[max(env(safe-area-inset-bottom),14px)]"
         style={{
@@ -973,6 +1082,7 @@ export default function ProjectDetailPage() {
           </Button>
         </div>
       </div>
+      ) : null}
 
       {/* ── edit sheet ── */}
       {editing ? (
@@ -983,8 +1093,8 @@ export default function ProjectDetailPage() {
               <button
                 type="button"
                 aria-label="Close"
-                className="pg-glass flex h-10 w-10 items-center justify-center rounded-full text-ink"
-                onClick={() => setEditing(false)}
+                className="pg-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition active:scale-95"
+                onClick={() => { setEditing(false); setConfirmDelete(false) }}
               >
                 ✕
               </button>
@@ -994,12 +1104,54 @@ export default function ProjectDetailPage() {
               busy={updateProject.isPending}
               error={updateProject.error instanceof Error ? updateProject.error.message : null}
               onSubmit={handleUpdate}
-              onCancel={() => setEditing(false)}
+              onCancel={() => { setEditing(false); setConfirmDelete(false) }}
             />
             <div className="mt-8 border-t border-white/50 pt-5">
-              <Button variant="danger" onClick={handleDelete} disabled={deleteProject.isPending}>
-                {deleteProject.isPending ? 'Deleting…' : 'Delete project'}
-              </Button>
+              {confirmDelete ? (
+                <div className="rounded-[18px] bg-rose-soft/60 p-3.5">
+                  <p className="text-sm font-bold text-rose-700">
+                    Delete “{p.name}” and everything in it? This cannot be undone.
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="flex min-h-11 flex-1 items-center justify-center"
+                      disabled={deleteProject.isPending}
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Keep project
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap"
+                      disabled={deleteProject.isPending}
+                      aria-busy={deleteProject.isPending}
+                      onClick={handleDelete}
+                    >
+                      {deleteProject.isPending ? <ButtonSpinner /> : null}
+                      {deleteProject.isPending ? 'Deleting…' : 'Yes, delete'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="danger"
+                  className="min-h-11 w-full"
+                  onClick={() => { deleteProject.reset(); setConfirmDelete(true) }}
+                >
+                  Delete project
+                </Button>
+              )}
+              {deleteProject.error ? (
+                <p className="mt-3 rounded-2xl border border-rose-300/70 bg-rose-soft/60 p-3 text-xs font-bold text-rose-700">
+                  {deleteProject.error instanceof Error
+                    ? deleteProject.error.message
+                    : 'Could not delete this project.'}
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -1054,7 +1206,7 @@ function PostRow({
         style={{ background: STATUS_DOT[post.status] ?? '#a09cc4' }}
       />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-bold text-ink">{label}</p>
+        <p className="line-clamp-2 text-[15px] leading-snug font-bold break-words text-ink">{label}</p>
         <p className="mt-0.5 text-[11px] font-bold text-ink-soft">
           <span className="text-ink">{POST_TYPE_LABEL[post.post_type] ?? 'Post'}</span>
           {' · '}
@@ -1145,7 +1297,7 @@ function LinkRow({ label, url }: { label: string; url: string }) {
         href={url}
         target="_blank"
         rel="noreferrer"
-        className="flex items-center gap-2.5 rounded-[16px] bg-white/45 px-3 py-2.5 transition hover:bg-white/65"
+        className="flex min-h-11 items-center gap-2.5 rounded-[16px] bg-white/45 px-3 py-2.5 transition hover:bg-white/65"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-lilac/70 text-ink">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

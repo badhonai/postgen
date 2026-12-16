@@ -76,7 +76,13 @@ export function useCreateAgentJob() {
       if (error) throw error
       return data as AgentJob
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['agent-jobs'] }),
+    onSuccess: (job) => {
+      // Banner appears at once in every mounted jobs list.
+      qc.setQueriesData<AgentJob[]>({ queryKey: ['agent-jobs'] }, (prev) =>
+        prev && !prev.some((j) => j.id === job.id) ? [job, ...prev] : prev,
+      )
+      void qc.invalidateQueries({ queryKey: ['agent-jobs'] })
+    },
   })
 }
 
@@ -84,13 +90,29 @@ export function useCancelAgentJob() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (jobId: string): Promise<void> => {
-      const { error } = await supabase!
+      const { data, error } = await supabase!
         .from('agent_jobs')
         .update({ status: 'cancelled' })
         .eq('id', jobId)
         .eq('status', 'pending')
+        .select('id')
       if (error) throw error
+      // 0 rows = the agent already claimed it; say so instead of
+      // leaving a "pending" banner that Cancel can never clear.
+      if (!data?.length)
+        throw new Error('That job already started, so it can no longer be cancelled.')
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['agent-jobs'] }),
+    onMutate: async (jobId) => {
+      await qc.cancelQueries({ queryKey: ['agent-jobs'] })
+      const prev = qc.getQueriesData<AgentJob[]>({ queryKey: ['agent-jobs'] })
+      qc.setQueriesData<AgentJob[]>({ queryKey: ['agent-jobs'] }, (cur) =>
+        cur?.map((j) => (j.id === jobId ? { ...j, status: 'cancelled' as const } : j)),
+      )
+      return { prev }
+    },
+    onError: (_err, _jobId, ctx) => {
+      for (const [key, data] of ctx?.prev ?? []) qc.setQueryData(key, data)
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['agent-jobs'] }),
   })
 }

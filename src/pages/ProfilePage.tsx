@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../features/auth/context'
-import { Button, ErrorBox, Spinner } from '../components/ui'
+import { Button, ButtonSpinner, ErrorBox, Skeleton, Spinner } from '../components/ui'
+import { useUsername } from '../features/profile/api'
 import {
   fetchXProfile,
   formatCount,
@@ -31,7 +32,7 @@ function Avatar({ handle, name, size }: { handle: string; name: string; size: nu
       width={size}
       height={size}
       onError={() => setFailed(true)}
-      className="rounded-full object-cover ring-2 ring-white/80"
+      className="rounded-full bg-lilac object-cover ring-2 ring-white/80"
       style={{ width: size, height: size }}
     />
   )
@@ -170,7 +171,7 @@ function SorsaCard({ handle }: { handle: string }) {
           href={`https://app.sorsa.io/profile/${encodeURIComponent(handle)}`}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 rounded-full bg-white/60 px-2.5 py-1 text-[11px] font-bold text-ink transition hover:bg-white/80"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold text-ink ring-1 ring-ink/10 transition hover:bg-white/80"
         >
           Sorsa ↗
         </a>
@@ -199,8 +200,15 @@ function ProfileDetails({ handle }: { handle: string }) {
 
   if (profile.isPending) {
     return (
-      <div className="pg-glass rounded-[24px] p-6">
-        <Spinner />
+      <div className="pg-glass rounded-[24px] p-5" role="status" aria-label="Loading X profile">
+        <div className="flex items-center gap-4">
+          <Skeleton className="h-[76px] w-[76px] shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-6 w-40 rounded-full" />
+            <Skeleton className="mt-2 h-4 w-28 rounded-full" label="Loading X profile…" />
+          </div>
+        </div>
+        <Skeleton className="mt-5 h-36 w-full rounded-[22px]" />
       </div>
     )
   }
@@ -328,10 +336,15 @@ function ProfileDetails({ handle }: { handle: string }) {
 
 export default function ProfilePage() {
   const navigate = useNavigate()
-  const { user, signOut } = useAuth()
+  const { user, loading, signOut } = useAuth()
+  const usernameQ = useUsername()
   const metaHandle = String((user?.user_metadata as { x_username?: string } | undefined)?.x_username ?? '')
   const [editing, setEditing] = useState(false)
-  const [handleInput, setHandleInput] = useState(metaHandle)
+  // Draft-or-saved: auth resolves after first paint, so deriving from
+  // metaHandle keeps the field correct when the handle arrives instead
+  // of freezing the initial empty value (username pop-in).
+  const [handleDraft, setHandleInput] = useState<string | null>(null)
+  const handleInput = handleDraft ?? metaHandle
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -351,9 +364,26 @@ export default function ProfilePage() {
     }
   }
 
+  if (loading) {
+    return (
+      <main className="pg-shell">
+        <div
+          className="mx-auto max-w-[440px] px-5 pt-6 sm:max-w-[560px] lg:max-w-[640px]"
+          role="status"
+          aria-label="Loading profile"
+        >
+          <Skeleton className="h-11 w-11 rounded-full" />
+          <Skeleton className="mt-4 h-11 w-44 rounded-full" label="Loading profile…" />
+          <Skeleton className="mt-6 h-36 w-full rounded-[24px]" />
+          <Skeleton className="mt-4 h-44 w-full rounded-[22px]" />
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="pg-shell">
-      <div className="mx-auto max-w-[440px] px-5 pt-6 pb-16">
+      <div className="mx-auto max-w-[440px] px-5 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[calc(7rem+env(safe-area-inset-bottom))] sm:max-w-[560px] lg:max-w-[640px]">
         {/* header */}
         <header>
           <button
@@ -372,11 +402,12 @@ export default function ProfilePage() {
               <button
                 type="button"
                 aria-label="Edit X handle"
+                  aria-expanded={editing}
                 onClick={() => {
                   setHandleInput(metaHandle)
                   setEditing((v) => !v)
                 }}
-                className="pg-glass mt-1 flex h-9 w-9 items-center justify-center rounded-full text-ink transition active:scale-95"
+                className="pg-glass mt-1 flex h-11 w-11 items-center justify-center rounded-full text-ink transition active:scale-95"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
@@ -389,21 +420,29 @@ export default function ProfilePage() {
         {/* handle form (edit / add) */}
         {editing || !metaHandle ? (
           <form className="pg-glass mt-5 rounded-[22px] p-4" onSubmit={saveHandle}>
-            <p className="text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">
+            <label
+              htmlFor="x-handle"
+              className="block text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase"
+            >
               {metaHandle ? 'Change X handle' : 'Add your X handle'}
-            </p>
+            </label>
             <div className="mt-2.5 flex gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl border border-white/70 bg-white/85 px-3.5 py-2.5">
-                <span className="text-sm font-bold text-ink-soft">@</span>
+              <div className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-2xl border border-ink/15 bg-white/85 px-3.5 py-2.5 focus-within:border-ink/30 focus-within:ring-2 focus-within:ring-ink/35">
+                <span aria-hidden="true" className="text-sm font-bold text-ink-soft">@</span>
                 <input
+                  id="x-handle"
                   value={handleInput}
                   onChange={(e) => setHandleInput(e.target.value)}
                   placeholder="yourhandle"
-                  aria-label="X handle"
-                  className="w-full bg-transparent text-sm font-semibold text-ink placeholder:text-ink-soft/70 focus:outline-none"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="min-h-11 w-full bg-transparent text-base font-semibold text-ink placeholder:text-ink-soft focus:outline-none sm:text-sm"
                 />
               </div>
-              <Button type="submit" disabled={saving || !handleInput.trim()}>
+              <Button type="submit" disabled={saving || !handleInput.trim()} aria-busy={saving}>
+                {saving ? <ButtonSpinner /> : null}
                 {saving ? 'Saving…' : 'Save'}
               </Button>
             </div>
@@ -428,7 +467,36 @@ export default function ProfilePage() {
             Account
           </p>
           <div className="px-4 py-3.5">
-            <p className="text-[15px] font-bold text-ink">{user?.email}</p>
+            <p className="text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">Username</p>
+            {usernameQ.isPending ? (
+              <Skeleton className="mt-1.5 h-5 w-32 rounded-full" label="Loading username…" />
+            ) : usernameQ.data ? (
+              <p className="mt-0.5 text-[15px] font-bold break-all text-ink">@{usernameQ.data}</p>
+            ) : (
+              <p className="mt-0.5 text-[15px] font-bold text-ink">
+                Not set{' '}
+                <button
+                  type="button"
+                  onClick={() => navigate('/settings')}
+                  className="inline-flex min-h-11 items-center font-extrabold underline underline-offset-2"
+                >
+                  Set one in Settings
+                </button>
+              </p>
+            )}
+            <p className="text-xs font-semibold text-ink-soft">
+              Sign in with this instead of your email.
+            </p>
+          </div>
+          {metaHandle ? (
+            <div className="px-4 py-3.5">
+              <p className="text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">X handle</p>
+              <p className="mt-0.5 text-[15px] font-bold break-all text-ink">@{metaHandle}</p>
+            </div>
+          ) : null}
+          <div className="px-4 py-3.5">
+            <p className="text-[11px] font-extrabold tracking-[0.12em] text-ink-soft uppercase">Email</p>
+            <p className="mt-0.5 text-[15px] font-bold break-all text-ink">{user?.email}</p>
             <p className="text-xs font-semibold text-ink-soft">Invite-only PostGen account</p>
           </div>
           <button
@@ -472,7 +540,7 @@ export default function ProfilePage() {
           · score computed on your device · no X API, no cost. Sorsa Score via Sorsa (free API tier)
           when connected.
           <br />
-          <Link to="/" className="underline underline-offset-2">
+          <Link to="/" className="inline-flex min-h-11 items-center underline underline-offset-2">
             Back to home
           </Link>
         </p>
