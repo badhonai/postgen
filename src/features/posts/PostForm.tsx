@@ -51,44 +51,6 @@ function PreviewAvatar({ project }: { project?: (Pick<Project, 'name' | 'x_usern
   )
 }
 
-function CardHead({
-  project,
-  status,
-  badge,
-}: {
-  project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null
-  status: PostStatus
-  badge?: string
-}) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <PreviewAvatar project={project} />
-      <div className="min-w-0">
-        <p className="truncate text-[15px] font-extrabold text-ink">{project?.name ?? 'Project'}</p>
-        <p className="truncate text-xs font-bold text-ink-soft">@{project?.x_username ?? 'project'}</p>
-      </div>
-      {badge ? (
-        <span className="ml-auto shrink-0 rounded-full bg-butter px-2.5 py-1 text-[11px] font-extrabold text-ink ring-1 ring-butter-deep/50">
-          {badge}
-        </span>
-      ) : null}
-      {badge !== 'Artwork' ? (
-        <span
-          className={`flex shrink-0 items-center gap-1.5 rounded-full bg-white/60 px-2.5 py-1 text-[11px] font-extrabold text-ink ${badge ? '' : 'ml-auto'}`}
-          aria-label={`Status: ${STATUS_LABEL[status]}`}
-        >
-          <span
-            aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full ring-1 ring-ink/20"
-            style={{ background: STATUS_DOT[status] ?? '#a09cc4' }}
-          />
-          {STATUS_LABEL[status]}
-        </span>
-      ) : null}
-    </div>
-  )
-}
-
 /**
  * Post composer — one editor per post type.
  *
@@ -147,7 +109,21 @@ export default function PostForm({
   // section so the card itself stays the focus. Open for brand-new posts
   // (type matters there), closed when editing an existing one.
   const [detailsOpen, setDetailsOpen] = useState<boolean>(!initial?.postId)
+  const [editingText, setEditingText] = useState(false)
   const typeRowRef = useRef<HTMLDivElement>(null)
+  const captionRef = useRef<HTMLTextAreaElement>(null)
+
+  const openTextEditor = () => {
+    setEditingText(true)
+    requestAnimationFrame(() => {
+      const el = captionRef.current
+      if (!el) return
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.focus({ preventScroll: true })
+      const end = el.value.length
+      el.setSelectionRange(end, end)
+    })
+  }
 
   // The type row scrolls horizontally and Quote sits off-screen: when
   // details open (or the type changes), bring the active chip into
@@ -459,188 +435,6 @@ export default function PostForm({
         </div>
       ) : null}
 
-      {/* ── per-type editor ── */}
-      {type === 'article' ? (
-        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
-          <CardHead project={project} status={status} badge="Article" />
-          <p className="pg-title mt-4 text-xl leading-snug text-ink">
-            {title || 'Untitled article'}
-          </p>
-          <textarea
-            value={current}
-            onChange={(e) => setAt(focus, e.target.value)}
-            rows={10}
-            aria-label="Article body"
-            placeholder="Write the article — no character limit."
-            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
-          />
-
-          {/* attached media — the article editor used to hide it entirely, so an
-              image saved on an article could not be seen or reused here */}
-          <div className="mt-3 space-y-2">
-            {mediaHere.map((m) => (
-              <AttachedImage
-                key={m.asset.id}
-                asset={m.asset}
-                onRemove={() => setAttachments((a) => a.filter((x) => x.asset.id !== m.asset.id))}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={() => setAttachFor(focus)}
-              className="flex aspect-video w-full items-center justify-center rounded-[18px] min-h-11 border-2 border-dashed border-ink/25 text-sm font-bold text-ink transition hover:bg-white/40"
-            >
-              {mediaHere.length > 0 ? '+ Add another' : '🖼 Add image'}
-            </button>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
-        </div>
-      ) : type === 'quote' ? (
-        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
-          <CardHead project={project} status={status} badge="Quote" />
-          <textarea
-            value={current}
-            onChange={(e) => setAt(focus, e.target.value)}
-            rows={4}
-            aria-label="Quote text"
-            placeholder="The quote…"
-            className="mt-3 w-full resize-none rounded-[18px] border border-white/70 bg-white/60 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
-          />
-          <Input
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            aria-label="Quote source"
-            placeholder="Who said it? e.g. Vitalik Buterin"
-            className="mt-2 py-2"
-          />
-          <textarea
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            rows={3}
-            aria-label="Your take on the quote"
-            placeholder="Your take (optional)"
-            className="mt-2 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
-        </div>
-      ) : type === 'artwork' ? (
-        <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
-          <CardHead project={project} status={status} badge="Artwork" />
-          {/* media first */}
-          <div className="mt-3 space-y-2">
-            {mediaHere.map((m) => (
-              <AttachedImage
-                key={m.asset.id}
-                asset={m.asset}
-                onRemove={() => setAttachments((a) => a.filter((x) => x.asset.id !== m.asset.id))}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={() => setAttachFor(focus)}
-              className="flex aspect-video w-full items-center justify-center rounded-[18px] min-h-11 border-2 border-dashed border-ink/25 text-sm font-bold text-ink transition hover:bg-white/40"
-            >
-              {mediaHere.length > 0 ? '+ Add another' : '🎨 Add artwork'}
-            </button>
-          </div>
-          <textarea
-            value={current}
-            onChange={(e) => setAt(focus, e.target.value)}
-            rows={3}
-            aria-label="Artwork caption"
-            placeholder="Caption (optional)…"
-            className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">{counter}</div>
-        </div>
-      ) : (
-        /* post + thread: the live X post card */
-        <div className="relative">
-          {isThread ? (
-            <>
-              <button
-                type="button"
-                aria-label="Previous tweet"
-                onClick={() => setFocus((f) => Math.max(0, f - 1))}
-                disabled={focus === 0}
-                className="pg-glass absolute top-[38%] -left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full text-ink shadow-[0_8px_20px_rgba(70,60,130,0.18)] disabled:opacity-40"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                aria-label="Next tweet"
-                onClick={() => setFocus((f) => Math.min(tweets.length - 1, f + 1))}
-                disabled={focus >= tweets.length - 1}
-                className="pg-glass absolute top-[38%] -right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full text-ink shadow-[0_8px_20px_rgba(70,60,130,0.18)] disabled:opacity-40"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </button>
-            </>
-          ) : null}
-          <div className="pg-glass rounded-[26px] p-4 min-[430px]:p-5">
-            <CardHead project={project} status={status} />
-
-            <textarea
-              value={current}
-              onChange={(e) => setAt(focus, e.target.value)}
-              rows={Math.min(12, Math.max(3, Math.ceil(current.length / 32)))}
-              aria-label={isThread ? `Tweet ${focus + 1} text` : 'Post text'}
-              placeholder={isThread ? `Tweet ${focus + 1} — what's the message?` : "What's the message?"}
-              className="mt-3 w-full resize-none bg-transparent text-[15px] leading-relaxed font-semibold text-ink placeholder:text-ink-soft focus:outline-none"
-            />
-
-            {mediaHere.length > 0 ? (
-              <div className="mt-3 space-y-2">
-                {mediaHere.map((m) => (
-                  <AttachedImage
-                    key={m.asset.id}
-                    asset={m.asset}
-                    onRemove={() => setAttachments((a) => a.filter((x) => x.asset.id !== m.asset.id))}
-                  />
-                ))}
-              </div>
-            ) : null}
-
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-ink/10 pt-3">
-              <button
-                type="button"
-                onClick={() => setAttachFor(focus)}
-                className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95"
-              >
-                📎 Attach
-              </button>
-              {isThread ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => move(-1)}
-                    disabled={focus === 0}
-                    className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95 disabled:opacity-40"
-                  >
-                    ← Earlier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => move(1)}
-                    disabled={focus >= tweets.length - 1}
-                    className="inline-flex min-h-11 items-center rounded-full bg-white/60 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-ink ring-1 ring-ink/10 transition hover:bg-white/80 active:scale-95 disabled:opacity-40"
-                  >
-                    Later →
-                  </button>
-                </>
-              ) : null}
-              {counter}
-            </div>
-          </div>
-        </div>
-      )}
-
       {isThread ? (
         <div className="flex items-center gap-2">
           <button
@@ -664,10 +458,28 @@ export default function PostForm({
 
       <XPreview
         project={project}
+        type={type}
+        title={title}
         text={type === 'quote' ? comment || current : current}
         media={mediaHere}
         count={count}
         limit={limit}
+        editing={editingText}
+        onEdit={openTextEditor}
+        onDone={() => setEditingText(false)}
+        captionRef={captionRef}
+        current={current}
+        onTextChange={(v) => setAt(focus, v)}
+        source={source}
+        onSourceChange={setSource}
+        comment={comment}
+        onCommentChange={setComment}
+        focus={focus}
+        tweetCount={tweets.length}
+        onAttach={() => setAttachFor(focus)}
+        onRemoveMedia={(id) => setAttachments((a) => a.filter((x) => x.asset.id !== id))}
+        onMove={move}
+        counter={counter}
       />
 
       {/* No Save/Cancel row here: the editor's sticky dock owns Save
@@ -689,68 +501,82 @@ export default function PostForm({
   )
 }
 
-/** Full-size attached media inside the preview/edit card — natural aspect, never cropped. */
-function AttachedImage({ asset, onRemove }: { asset: Asset; onRemove: () => void }) {
-  const url = useAssetUrl(asset.r2_key)
-  const isVideo = asset.mime_type.startsWith('video/')
-  return (
-    <div className="relative w-full overflow-hidden rounded-[18px] bg-white/50 ring-1 ring-white/60">
-      {url.data ? (
-        isVideo ? (
-          <video src={url.data} controls className="h-auto w-full bg-black/5" />
-        ) : (
-          <a
-            href={url.data}
-            target="_blank"
-            rel="noreferrer"
-            title="Open full size to attach on X"
-            className="block"
-          >
-            <img src={url.data} alt={asset.alt_text ?? asset.filename} className="h-auto w-full" />
-          </a>
-        )
-      ) : (
-        <div className="flex aspect-video w-full items-center justify-center text-3xl">{isVideo ? '🎬' : '🎨'}</div>
-      )}
-      {asset.source_prompt_id ? (
-        <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-          Made with saved prompt
-        </span>
-      ) : null}
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${asset.filename}`}
-        className="pg-glass-strong absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-ink shadow transition active:scale-95"
-      >
-        ✕
-      </button>
-    </div>
-  )
-}
-
-/** Phone-like X preview: exact caption blocks, 16:9 media crop, handle, premium counter. */
+/** Phone-like X preview: the only preview/editor card. Edit opens inline text editing. */
 function XPreview({
   project,
+  type,
+  title,
   text,
   media,
   count,
   limit,
+  editing,
+  onEdit,
+  onDone,
+  captionRef,
+  current,
+  onTextChange,
+  source,
+  onSourceChange,
+  comment,
+  onCommentChange,
+  focus,
+  tweetCount,
+  onAttach,
+  onRemoveMedia,
+  onMove,
+  counter,
 }: {
   project?: (Pick<Project, 'name' | 'x_username' | 'logo'> & { caption_preset?: CaptionPreset }) | null
+  type: PostType
+  title: string
   text: string
   media: Array<{ tweetIndex: number; asset: Asset }>
   count: number
   limit: number
+  editing: boolean
+  onEdit: () => void
+  onDone: () => void
+  captionRef: React.RefObject<HTMLTextAreaElement | null>
+  current: string
+  onTextChange: (v: string) => void
+  source: string
+  onSourceChange: (v: string) => void
+  comment: string
+  onCommentChange: (v: string) => void
+  focus: number
+  tweetCount: number
+  onAttach: () => void
+  onRemoveMedia: (id: string) => void
+  onMove: (dir: -1 | 1) => void
+  counter: React.ReactNode
 }) {
   const preset = captionPresetOf(project?.caption_preset)
   const guide = CAPTION_PRESET_GUIDE[preset]
   const inRange = count === 0 || (count >= guide.min && count <= guide.max)
+  const isThread = type === 'thread'
+  const rows = Math.min(16, Math.max(4, current.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 34)), 0) + 1))
   return (
     <div className="pg-x-preview mx-auto w-full max-w-[420px] rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_12px_32px_rgba(70,60,130,0.14)] dark:border-white/15 dark:bg-black">
-      <p className="mb-3 text-[11px] font-extrabold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
-        X preview
-      </p>
+      <div className="mb-3 flex items-center gap-2">
+        <p className="text-[11px] font-extrabold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
+          X preview
+        </p>
+        <button
+          type="button"
+          onClick={editing ? onDone : onEdit}
+          aria-label={editing ? 'Done editing text' : 'Edit text'}
+          aria-pressed={editing}
+          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-neutral-100 px-3.5 text-[13px] font-extrabold text-black ring-1 ring-neutral-200 transition active:scale-95 dark:bg-neutral-900 dark:text-white dark:ring-neutral-700"
+        >
+          {editing ? (
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+          ) : (
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></svg>
+          )}
+          {editing ? 'Done' : 'Edit'}
+        </button>
+      </div>
       <div className="flex items-center gap-2.5">
         <PreviewAvatar project={project} />
         <div className="min-w-0">
@@ -758,14 +584,62 @@ function XPreview({
           <p className="truncate text-[13px] text-neutral-500 dark:text-neutral-400">@{project?.x_username ?? 'project'}</p>
         </div>
       </div>
-      <p className="mt-3 text-[15px] leading-snug break-words whitespace-pre-wrap text-black dark:text-white">
-        {text || 'Your caption will show here, block by block.'}
-      </p>
+      {type === 'article' ? (
+        <p className="mt-3 text-xl leading-snug font-extrabold text-black dark:text-white">{title || 'Untitled article'}</p>
+      ) : null}
+      {editing ? (
+        <div className="mt-3">
+          {type === 'quote' ? (
+            <div className="space-y-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-extrabold tracking-[0.12em] text-neutral-500 uppercase dark:text-neutral-400">Quote</span>
+                <textarea ref={captionRef} value={current} onChange={(e) => onTextChange(e.target.value)} rows={4} aria-label="Quote text" placeholder="The quote…" className="w-full resize-none rounded-2xl border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-black placeholder:text-neutral-400 focus:ring-2 focus:ring-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white" />
+              </label>
+              <Input value={source} onChange={(e) => onSourceChange(e.target.value)} aria-label="Quote source" placeholder="Who said it? e.g. Vitalik Buterin" className="py-2" />
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-extrabold tracking-[0.12em] text-neutral-500 uppercase dark:text-neutral-400">Your take</span>
+                <textarea value={comment} onChange={(e) => onCommentChange(e.target.value)} rows={3} aria-label="Your take on the quote" placeholder="Your take (optional)" className="w-full resize-none rounded-2xl border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-black placeholder:text-neutral-400 focus:ring-2 focus:ring-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white" />
+              </label>
+            </div>
+          ) : (
+            <textarea
+              ref={captionRef}
+              value={current}
+              onChange={(e) => onTextChange(e.target.value)}
+              rows={type === 'article' ? 10 : rows}
+              aria-label={type === 'article' ? 'Article body' : type === 'artwork' ? 'Artwork caption' : isThread ? `Tweet ${focus + 1} text` : 'Post text'}
+              placeholder={type === 'article' ? 'Write the article — no character limit.' : type === 'artwork' ? 'Caption (optional)…' : isThread ? `Tweet ${focus + 1} — what's the message?` : "What's the message?"}
+              className="w-full resize-none rounded-2xl border border-neutral-200 bg-neutral-50 px-3.5 py-3 text-[15px] leading-relaxed font-semibold text-black placeholder:text-neutral-400 focus:ring-2 focus:ring-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+            />
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={onEdit} aria-label="Edit text" className="mt-3 block min-h-11 w-full text-left">
+          <span className={`block text-[15px] leading-snug break-words whitespace-pre-wrap ${text ? 'text-black dark:text-white' : 'text-neutral-400 dark:text-neutral-500'}`}>
+            {text || 'Your caption will show here, block by block. Tap Edit to write.'}
+          </span>
+          {type === 'quote' && source ? <span className="mt-1 block text-[13px] font-bold text-neutral-500 dark:text-neutral-400">— {source}</span> : null}
+        </button>
+      )}
       {media.length > 0 ? (
         <div className="mt-3 space-y-2">
           {media.map((m) => (
-            <PreviewMedia key={m.asset.id} asset={m.asset} />
+            <PreviewMedia key={m.asset.id} asset={m.asset} onRemove={editing ? () => onRemoveMedia(m.asset.id) : undefined} />
           ))}
+        </div>
+      ) : null}
+      {editing && type !== 'quote' ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <button type="button" onClick={onAttach} className="inline-flex min-h-11 items-center rounded-full bg-neutral-100 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-black ring-1 ring-neutral-200 transition active:scale-95 dark:bg-neutral-900 dark:text-white dark:ring-neutral-700">
+            📎 Attach
+          </button>
+          {isThread ? (
+            <>
+              <button type="button" onClick={() => onMove(-1)} disabled={focus === 0} className="inline-flex min-h-11 items-center rounded-full bg-neutral-100 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-black ring-1 ring-neutral-200 transition active:scale-95 disabled:opacity-40 dark:bg-neutral-900 dark:text-white dark:ring-neutral-700">← Earlier</button>
+              <button type="button" onClick={() => onMove(1)} disabled={focus >= tweetCount - 1} className="inline-flex min-h-11 items-center rounded-full bg-neutral-100 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-black ring-1 ring-neutral-200 transition active:scale-95 disabled:opacity-40 dark:bg-neutral-900 dark:text-white dark:ring-neutral-700">Later →</button>
+            </>
+          ) : null}
+          {counter}
         </div>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-200 pt-3 text-[11px] font-bold text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
@@ -781,7 +655,7 @@ function XPreview({
   )
 }
 
-function PreviewMedia({ asset }: { asset: Asset }) {
+function PreviewMedia({ asset, onRemove }: { asset: Asset; onRemove?: () => void }) {
   const url = useAssetUrl(asset.r2_key)
   const isVideo = asset.mime_type.startsWith('video/')
   return (
@@ -801,6 +675,9 @@ function PreviewMedia({ asset }: { asset: Asset }) {
         <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
           Made with saved prompt
         </span>
+      ) : null}
+      {onRemove ? (
+        <button type="button" onClick={onRemove} aria-label={`Remove ${asset.filename}`} className="absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-sm font-bold text-white transition active:scale-95">✕</button>
       ) : null}
     </div>
   )
