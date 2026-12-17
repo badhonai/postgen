@@ -560,3 +560,118 @@ html[data-theme='dark'] {
 .pg-chat-chip:hover { background: var(--chat-hover); color: var(--color-ink); }
 .pg-chat-chip-active { background: var(--chat-mine); border: 1px solid transparent; color: #ffffff; }
 .pg-chat-tab-active { background: var(--chat-surface); color: var(--color-ink); border: 1px solid var(--chat-border-soft); box-shadow: var(--chat-shadow); }
+
+/* Calendar: one flat theme-aware surface, accent follows Settings.
+   No glow, no hard-coded light panels. Status colour stays small. */
+.pg-calendar {
+  --cal-surface: #ffffff;
+  --cal-soft: #f8fafc;
+  --cal-hover: #f1f5f9;
+  --cal-border: #e5e7eb;
+  --cal-border-soft: #eef0f3;
+  --cal-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --cal-primary: color-mix(in srgb, var(--accent-deeper) 72%, #17142f);
+  --cal-primary-soft: color-mix(in srgb, var(--accent) 14%, #ffffff);
+  --cal-primary-text: color-mix(in srgb, var(--accent-deeper) 68%, #17142f);
+  --cal-amber-bg: #fffbeb; --cal-amber-text: #b45309; --cal-amber-dot: #f59e0b;
+  --cal-rose-bg: #fff1f2; --cal-rose-text: #be123c; --cal-rose-dot: #f43f5e;
+}
+[data-theme='dark'] .pg-calendar {
+  --cal-surface: #232046;
+  --cal-soft: rgba(255, 255, 255, 0.05);
+  --cal-hover: rgba(255, 255, 255, 0.09);
+  --cal-border: rgba(255, 255, 255, 0.12);
+  --cal-border-soft: rgba(255, 255, 255, 0.08);
+  --cal-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --cal-primary: color-mix(in srgb, var(--accent-deeper) 62%, #17142f);
+  --cal-primary-soft: color-mix(in srgb, var(--accent) 18%, #232046);
+  --cal-primary-text: var(--accent-strong);
+  --cal-amber-bg: rgba(120, 84, 20, 0.35); --cal-amber-text: #fcd34d; --cal-amber-dot: #fbbf24;
+  --cal-rose-bg: rgba(122, 36, 62, 0.35); --cal-rose-text: #fda4af; --cal-rose-dot: #fb7185;
+}
+.pg-cal-surface {
+  background: var(--cal-surface);
+  border: 1px solid var(--cal-border);
+  box-shadow: var(--cal-shadow);
+  color: var(--color-ink);
+}
+.pg-cal-surface:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.pg-cal-soft { background: var(--cal-soft); border: 1px solid var(--cal-border-soft); }
+.pg-cal-control, .pg-cal-chip, .pg-cal-input {
+  background: var(--cal-soft);
+  border: 1px solid var(--cal-border-soft);
+  color: var(--color-ink-soft);
+}
+.pg-cal-control:hover, .pg-cal-chip:hover { background: var(--cal-hover); color: var(--color-ink); }
+.pg-cal-input { color: var(--color-ink); color-scheme: inherit; }
+.pg-cal-input:focus { border-color: var(--accent-deep); box-shadow: none; }
+.pg-cal-chip-active {
+  background: var(--cal-primary);
+  border: 1px solid transparent;
+  color: #ffffff;
+}
+.pg-cal-primary { background: var(--cal-primary); color: #ffffff; border: 1px solid transparent; }
+.pg-calendar-logo { background: var(--cal-primary-soft); color: var(--cal-primary-text); }
+.pg-cal-chip-active .pg-calendar-logo { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
+.pg-cal-cell {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--color-ink);
+}
+.pg-cal-cell:hover { background: var(--cal-hover); }
+.pg-cal-cell:focus-visible, .pg-calendar button:focus-visible, .pg-calendar a:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}
+.pg-cal-cell-adjacent { color: var(--color-ink-soft); opacity: 0.48; }
+.pg-cal-cell-selected {
+  background: var(--cal-primary);
+  border-color: transparent;
+  color: #ffffff;
+}
+.pg-cal-cell-selected:hover { background: var(--cal-primary); }
+.pg-cal-today-date { background: var(--cal-primary-soft); color: var(--cal-primary-text); box-shadow: inset 0 0 0 1px var(--cal-border-soft); }
+.pg-cal-selected-today-date { background: rgba(255, 255, 255, 0.2); color: #ffffff; }
+.pg-cal-count { background: var(--cal-soft); color: var(--color-ink-soft); }
+.pg-cal-cell-selected .pg-cal-count { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
+.pg-calendar .pg-mini-logo {
+  background: var(--cal-primary-soft);
+  color: var(--cal-primary-text);
+  box-shadow: 0 0 0 2px var(--cal-surface);
+}
+.pg-calendar .pg-cal-cell-selected .pg-mini-logo { box-shadow: 0 0 0 2px var(--cal-primary); }
+.pg-cal-dot-amber { background: var(--cal-amber-dot); }
+.pg-cal-dot-rose { background: var(--cal-rose-dot); }
+.pg-cal-pill-amber { background: var(--cal-amber-bg); color: var(--cal-amber-text); }
+.pg-cal-pill-rose { background: var(--cal-rose-bg); color: var(--cal-rose-text); }
+/* Month title is the jump control: chevron hints the native picker,
+   focus ring stays visible for keyboard users. */
+.pg-cal-month-jump:focus-within {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+/* Project filter scrolls sideways; fade the right edge as the cue.
+   A spacer in the row lets the last chip scroll fully clear. */
+.pg-cal-filter-scroll {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent 100%);
+}
+.pg-cal-due-marker {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+}
+.pg-cal-row { background: var(--cal-soft); border: 1px solid var(--cal-border-soft); color: var(--color-ink); }
+a.pg-cal-row:hover { background: var(--cal-hover); }
+.pg-cal-divider { border-color: var(--cal-border-soft); }
+@keyframes pg-calendar-in-right {
+  from { opacity: 0.35; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes pg-calendar-in-left {
+  from { opacity: 0.35; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.pg-calendar-month[data-direction='right'] { animation: pg-calendar-in-right 180ms ease-out; }
+.pg-calendar-month[data-direction='left'] { animation: pg-calendar-in-left 180ms ease-out; }
