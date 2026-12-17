@@ -20,7 +20,6 @@ const PromptLibraryPage = lazy(() => import('./pages/PromptLibraryPage'))
 const ArtworksPage = lazy(() => import('./pages/ArtworksPage'))
 const SharesPage = lazy(() => import('./pages/SharesPage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
-const StudioPage = lazy(() => import('./pages/StudioPage'))
 const CommandPalette = lazy(() => import('./components/CommandPalette'))
 
 /** Root: logged-in users open straight on the Dashboard (this is also the
@@ -78,7 +77,6 @@ const APP_TABBAR: Record<string, TabBarActive> = {
   '/prompts': 'none',
   '/Artworks': 'none',
   '/artworks': 'none',
-  '/studio': 'none',
   '/profile': 'settings',
 }
 
@@ -173,14 +171,7 @@ export default function App() {
               </RequireAuth>
             }
           />
-          <Route
-            path="/studio"
-            element={
-              <RequireAuth>
-                <StudioPage />
-              </RequireAuth>
-            }
-          />
+          <Route path="/studio" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="/settings"
             element={
