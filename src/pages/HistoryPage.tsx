@@ -932,7 +932,7 @@ export default function HistoryPage() {
               {selectedDueEntries.length ? (
                 <div className="mt-2.5 space-y-1.5" aria-label="Due projects">
                   {selectedDueEntries.map((entry) => {
-                    const readyPost = entry.ps.readyPosts[0]
+                    const hasReadyPosts = entry.ps.readyPosts.length > 0
                     return (
                       <div key={entry.ps.project.id} className="pg-cal-soft flex min-h-11 items-center gap-2.5 rounded-[16px] p-2">
                         <CalendarChipLogo r2Key={entry.ps.project.logo?.r2_key} name={entry.ps.project.name} />
@@ -943,10 +943,10 @@ export default function HistoryPage() {
                           </p>
                         </div>
                         <Link
-                          to={readyPost ? `/posts/${readyPost.id}` : `/projects/${entry.ps.project.id}`}
+                          to={hasReadyPosts ? `/projects/${entry.ps.project.id}?status=approved` : `/projects/${entry.ps.project.id}`}
                           className="pg-cal-primary flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-xs font-extrabold transition active:scale-95"
                         >
-                          {readyPost ? 'Post' : 'Open'}
+                          {hasReadyPosts ? 'Post' : 'Open'}
                         </Link>
                       </div>
                     )
@@ -1244,7 +1244,7 @@ export default function HistoryPage() {
                         </p>
                       </div>
                       <Link
-                        to={readyPosts.length > 0 ? `/posts/${readyPosts[0].id}` : `/projects/${project.id}`}
+                        to={readyPosts.length > 0 ? `/projects/${project.id}?status=approved` : `/projects/${project.id}`}
                         className="pg-rem-btn-primary inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-[12px] font-extrabold whitespace-nowrap transition hover:brightness-110 active:scale-95"
                       >
                         Post
