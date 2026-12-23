@@ -161,11 +161,11 @@ function SorsaCard({ handle }: { handle: string }) {
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <p className="pg-title text-4xl leading-none text-ink">{formatSorsaScore(score)}</p>
             {change ? (
-              <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${change.delta > 0 ? 'bg-emerald-500/20 text-emerald-800' : change.delta < 0 ? 'bg-rose-500/20 text-rose-800' : 'bg-white/60 text-ink-soft'}`}>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${change.delta > 0 ? 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-700/20' : change.delta < 0 ? 'bg-rose-100 text-rose-900 ring-1 ring-rose-700/20' : 'bg-slate-100 text-slate-800 ring-1 ring-slate-500/20'}`}>
                 {change.delta > 0 ? '▲ +' : change.delta < 0 ? '▼ ' : ''}{formatSorsaScore(change.delta)} since last check
               </span>
             ) : (
-              <span className="rounded-full bg-white/60 px-2.5 py-1 text-xs font-extrabold text-ink-soft">Tracking started</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-800 ring-1 ring-slate-500/20">Tracking started</span>
             )}
           </div>
           {change ? (
