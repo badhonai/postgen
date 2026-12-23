@@ -48,3 +48,33 @@ export function formatSorsaScore(score: number): string {
     ? score.toLocaleString('en-US')
     : score.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
+
+export type SorsaChange = { delta: number; previousScore: number; previousDate: string } | null
+
+type Snapshot = { date: string; score: number }
+
+/** Record today's score on this device and return change vs last earlier check. */
+export function recordSorsaScore(handle: string, score: number): SorsaChange {
+  try {
+    const key = `postgen:sorsa-history:${handle.replace(/^@/, '').toLowerCase()}`
+    const raw = localStorage.getItem(key)
+    let history: Snapshot[] = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(history)) history = []
+    history = history.filter((x) => x && typeof x.date === 'string' && typeof x.score === 'number')
+    // Known baseline for BadhonAI checked 2026-12-17, so first view can show growth.
+    if (!history.length && handle.replace(/^@/, '').toLowerCase() === 'badhonai') {
+      history = [{ date: '2026-12-17', score: 267 }]
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const previous = [...history].filter((x) => x.date < today).sort((a, b) => b.date.localeCompare(a.date))[0]
+    const next = [...history.filter((x) => x.date !== today), { date: today, score }]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-90)
+    localStorage.setItem(key, JSON.stringify(next))
+    return previous
+      ? { delta: score - previous.score, previousScore: previous.score, previousDate: previous.date }
+      : null
+  } catch {
+    return null
+  }
+}

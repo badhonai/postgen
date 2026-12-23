@@ -11,7 +11,7 @@ import {
   xProfileScore,
   type XProfile,
 } from '../lib/xprofile'
-import { fetchSorsaScore, formatSorsaScore, SorsaError, sorsaTier } from '../lib/sorsa'
+import { fetchSorsaScore, formatSorsaScore, recordSorsaScore, SorsaError, sorsaTier } from '../lib/sorsa'
 
 function Avatar({ handle, name, size }: { handle: string; name: string; size: number }) {
   const [failed, setFailed] = useState(false)
@@ -147,6 +147,7 @@ function SorsaCard({ handle }: { handle: string }) {
   }
 
   const { score } = sorsa.data
+  const change = recordSorsaScore(handle, score)
   const tier = sorsaTier(score)
   const progress = tier.nextAt
     ? Math.min(100, Math.max(2, ((score - tier.floor) / (tier.nextAt - tier.floor)) * 100))
@@ -157,7 +158,21 @@ function SorsaCard({ handle }: { handle: string }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-extrabold tracking-[0.14em] text-ink-soft uppercase">Sorsa score</p>
-          <p className="pg-title mt-1 text-4xl leading-none text-ink">{formatSorsaScore(score)}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <p className="pg-title text-4xl leading-none text-ink">{formatSorsaScore(score)}</p>
+            {change ? (
+              <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${change.delta > 0 ? 'bg-emerald-500/20 text-emerald-800' : change.delta < 0 ? 'bg-rose-500/20 text-rose-800' : 'bg-white/60 text-ink-soft'}`}>
+                {change.delta > 0 ? '▲ +' : change.delta < 0 ? '▼ ' : ''}{formatSorsaScore(change.delta)} since last check
+              </span>
+            ) : (
+              <span className="rounded-full bg-white/60 px-2.5 py-1 text-xs font-extrabold text-ink-soft">Tracking started</span>
+            )}
+          </div>
+          {change ? (
+            <p className="mt-1.5 text-xs font-semibold text-ink-soft">
+              Was {formatSorsaScore(change.previousScore)} on {new Date(`${change.previousDate}T00:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' })}
+            </p>
+          ) : null}
           <p className="mt-1.5 text-xs font-bold text-ink">
             Tier · {tier.label}
             {tier.nextAt ? (
