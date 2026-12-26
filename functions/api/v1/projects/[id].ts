@@ -28,6 +28,7 @@ export function onRequestPatch(ctx: Ctx): Promise<Response> {
       caption_preset: body.caption_preset as string | undefined,
       image_theme: body.image_theme as string | undefined,
       image_theme_colors: body.image_theme_colors,
+      logo_asset_id: body.logo_asset_id as string | null | undefined,
     })
     await agent.logActivity(ctx.env, auth, 'rest', 'project.update', { table: 'projects', id }, undefined)
     return Response.json({ project })
