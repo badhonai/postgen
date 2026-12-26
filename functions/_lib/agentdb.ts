@@ -262,6 +262,7 @@ export type ProjectWrite = {
   caption_preset?: string
   image_theme?: string
   image_theme_colors?: unknown
+  logo_asset_id?: string | null
 }
 
 function projectProfileFields(input: ProjectWrite): Record<string, unknown> {
@@ -319,6 +320,20 @@ export async function updateProject(
   if (patch.name !== undefined) updates.name = patch.name.trim()
   if (patch.description !== undefined) updates.description = patch.description.trim() || null
   if (patch.brand_voice !== undefined) updates.brand_voice = patch.brand_voice
+  if (patch.logo_asset_id !== undefined) {
+    if (patch.logo_asset_id) {
+      const { data: asset, error: assetError } = await db(env)
+        .from('assets')
+        .select('id')
+        .eq('id', patch.logo_asset_id)
+        .eq('user_id', userId)
+        .eq('project_id', id)
+        .maybeSingle()
+      if (assetError) fail(assetError)
+      if (!asset) throw new AgentError(400, { error: 'logo asset not found for project' })
+    }
+    updates.logo_asset_id = patch.logo_asset_id || null
+  }
   Object.assign(updates, projectProfileFields(patch))
 
   const { data, error } = await db(env)

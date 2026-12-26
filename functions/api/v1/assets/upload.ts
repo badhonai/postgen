@@ -37,6 +37,8 @@ export function onRequestPost(ctx: Ctx): Promise<Response> {
     const width = Number(form.get('width') ?? '') || null
   const height = Number(form.get('height') ?? '') || null
   const altText = String(form.get('alt_text') ?? '').trim() || null
+  const kindInput = String(form.get('kind') ?? '').trim()
+  const kind = (agent.LOGO_KINDS as readonly string[]).includes(kindInput) ? kindInput : 'other'
 
   const db = serviceClient(ctx.env)
     const { data: project } = await db
@@ -78,6 +80,7 @@ export function onRequestPost(ctx: Ctx): Promise<Response> {
         width,
         height,
         alt_text: altText,
+        kind,
         source_prompt_id: promptId,
       })
       .select()
